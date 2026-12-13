@@ -1,0 +1,32 @@
+// Preferências do usuário salvas num arquivo JSON na pasta de dados do app.
+// (A partir da v0.2 o restante dos dados vai para o SQLite.)
+import { app } from 'electron'
+import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { DEFAULT_SETTINGS, type Settings } from '../shared/types'
+
+const file = (): string => join(app.getPath('userData'), 'preferencias.json')
+
+function sanitize(input: Partial<Settings>): Partial<Settings> {
+  const out: Partial<Settings> = {}
+  if (input.theme === 'system' || input.theme === 'dark' || input.theme === 'light') out.theme = input.theme
+  if (input.fontSize === 'normal' || input.fontSize === 'large') out.fontSize = input.fontSize
+  return out
+}
+
+export function loadSettings(): Settings {
+  try {
+    return { ...DEFAULT_SETTINGS, ...sanitize(JSON.parse(readFileSync(file(), 'utf8'))) }
+  } catch {
+    return { ...DEFAULT_SETTINGS }
+  }
+}
+
+export function saveSettings(patch: Partial<Settings>): Settings {
+  const next = { ...loadSettings(), ...sanitize(patch) }
+  mkdirSync(app.getPath('userData'), { recursive: true })
+  const tmp = file() + '.tmp'
+  writeFileSync(tmp, JSON.stringify(next, null, 2))
+  renameSync(tmp, file()) // gravação atômica
+  return next
+}

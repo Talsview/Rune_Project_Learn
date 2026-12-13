@@ -1,0 +1,72 @@
+/* =========================================================
+   Tokens de design do RuneProjectLearn (ver docs/IHC.md)
+   - Texto com contraste ≥ 4,5:1 nos dois temas (WCAG AA)
+   - Fundo escuro neutro-quente, nunca preto puro
+   - Um único destaque (dourado) para ação principal e item ativo
+   ========================================================= */
+:root,
+[data-theme='dark'] {
+  --bg: #16181c;
+  --surface: #1e2126;
+  --surface-2: #262a31;
+  --surface-3: #2f343c;
+  --border: #353a44;
+  --text: #ebe7de;
+  --text-2: #aaa596;
+  --accent: #d9aa4e;
+  --accent-hover: #e6bb64;
+  --accent-ink: #1b1508;
+  --accent-soft: rgba(217, 170, 78, 0.14);
+  --ok: #72c890;
+  --ok-soft: rgba(114, 200, 144, 0.14);
+  --bad: #f08273;
+  --bad-soft: rgba(240, 130, 115, 0.14);
+  --info: #86b4e8;
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --bg: #f3f1ec;
+  --surface: #ffffff;
+  --surface-2: #f2efe8;
+  --surface-3: #e8e3d8;
+  --border: #dbd5c8;
+  --text: #1e1c18;
+  --text-2: #5d574b;
+  --accent: #8d5f00;
+  --accent-hover: #744e00;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(141, 95, 0, 0.1);
+  --ok: #26743a;
+  --ok-soft: rgba(38, 116, 58, 0.1);
+  --bad: #b3261e;
+  --bad-soft: rgba(179, 38, 30, 0.08);
+  --info: #2e5f9e;
+  --shadow: 0 8px 28px rgba(40, 30, 10, 0.12);
+  color-scheme: light;
+}
+
+:root {
+  /* tipografia */
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --fs: 15px;
+  /* espaçamento: múltiplos de 4 px */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  /* forma */
+  --r-sm: 8px;
+  --r: 12px;
+  --r-lg: 16px;
+  /* alvo mínimo de clique */
+  --target: 40px;
+}
+
+[data-size='large'] {
+  --fs: 17px;
+}
