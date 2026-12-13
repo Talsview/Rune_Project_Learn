@@ -18,6 +18,7 @@ import { Button, Dialog, Field } from './ui'
 import { useToast } from './Toast'
 import { notifyRunsChanged } from '@renderer/lib/runs'
 import { duration, full, gp, today } from '@renderer/lib/format'
+import { useFarms } from '@renderer/lib/farms'
 
 interface Form {
   date: string
@@ -25,6 +26,7 @@ interface Form {
   end: string
   kind: RunKind
   title: string
+  farmId: string
   qty: string
   value: string
   cost: string
@@ -43,6 +45,7 @@ function toForm(run?: Run, prefill?: Partial<RunInput>): Form {
     end: r.end ?? '',
     kind: r.kind ?? 'farm',
     title: r.title ?? '',
+    farmId: r.farmId ?? '',
     qty: str(r.qty),
     value: str(r.value),
     cost: str(r.cost),
@@ -61,6 +64,7 @@ function toInput(f: Form): RunInput {
     end: f.end || null,
     kind: f.kind,
     title: f.title.trim(),
+    farmId: f.kind === 'farm' && f.farmId ? f.farmId : null,
     qty: num(f.qty),
     value: num(f.value) ?? 0,
     cost: num(f.cost) ?? 0,
@@ -95,6 +99,7 @@ export function RunDialog({
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
   const [titles, setTitles] = useState<string[]>([])
+  const { farms } = useFarms()
 
   useEffect(() => {
     if (open)
@@ -138,6 +143,17 @@ export function RunDialog({
   }
 
   const invalid = (k: keyof RunErrors) => (errors[k] ? true : undefined)
+
+  // escolher um farm preenche o título (se ainda estiver vazio ou com o nome do farm anterior)
+  const pickFarm = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const id = e.target.value
+    setForm((f) => {
+      const prev = farms.find((x) => x.id === f.farmId)?.name
+      const next = farms.find((x) => x.id === id)?.name
+      const title = !f.title.trim() || f.title === prev ? (next ?? f.title) : f.title
+      return { ...f, farmId: id, title }
+    })
+  }
 
   return (
     <Dialog
@@ -187,6 +203,18 @@ export function RunDialog({
             aria-invalid={invalid('title')}
           />
         </Field>
+        {form.kind === 'farm' && (
+          <Field label="Farm (opcional)" hint="Ligar ao farm permite comparar o GP/h real com o estimado.">
+            <select name="farmId" value={form.farmId} onChange={pickFarm}>
+              <option value="">Nenhum</option>
+              {farms.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <datalist id="run-titles">
           {titles.map((t) => (
             <option key={t} value={t} />

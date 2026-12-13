@@ -1,99 +1,181 @@
 # Construtor de farms
 
-O coração do RuneProjectLearn: cada pessoa monta o próprio farm do jeito que faria numa planilha do Excel, com contas simples ou avançadas, e pode pedir ajuda à IA quando travar.
+O coração do RuneProjectLearn: cada pessoa monta o próprio método de ganhar dinheiro (farm) como faria numa planilha do Excel, com contas simples ou avançadas, e pode pedir ajuda à IA quando travar.
 
-## Ideia
+> **Revisão 2 (2026-12-13).** O modelo foi alinhado ao padrão de *Money making guide* (MMG) da RuneScape Wiki, o formato mais usado pela comunidade do RS3 para descrever métodos de lucro. Um farm do app é compatível com um guia da wiki e vai além dele com fórmulas livres.
 
-Um farm é uma pequena planilha com nome. Ele tem quatro blocos:
+## Base: o padrão da RuneScape Wiki
 
-| Bloco | O que é | Exemplo (Pontas de Bronze) |
+A wiki mantém cerca de 880 guias de dinheiro do RS3, todos no mesmo formato (predefinição `Mmgtable`):
+
+| Campo da wiki | O que é | No app |
 |---|---|---|
-| **Entradas** | Números que o jogador digita | `estanho = 580`, `cobre = 580`, `espiritos = 250` |
-| **Itens** | Itens do Mercado Geral, com preço ao vivo | `preco_pontas` → Bronze arrowheads, `preco_esp_estanho` → Tin stone spirit |
-| **Fórmulas** | Contas que usam entradas, itens e outras fórmulas | `barras = MIN(estanho; cobre)`, `pontas = barras * 75` |
-| **Resultados** | Fórmulas marcadas para aparecer no topo e no Painel | `lucro`, `gp_hora`, `tempo_total` |
+| Activity | Nome do método | Nome do farm |
+| Category | Coleta, Combate (baixo/médio/alto/boss), Coleta de recursos, Processamento | Categoria |
+| Intensity | Baixa, Moderada ou Alta (atenção exigida) | Intensidade |
+| Members | Só para membros ou grátis | VIP (sim/não) |
+| Skill / Quest / Item / Other | Requisitos: níveis, missões, itens iniciais, outros | Requisitos |
+| Input# / Output# | Itens gastos e obtidos, **quantidade por hora**, preço do Mercado ou fixo, nota | Itens consumidos / produzidos |
+| Experience# | XP por hora em cada habilidade | XP |
+| kph / isperkill | Ritmo: ações (kills) por hora; itens podem ser por ação | Ritmo |
+| UInput# (beta) | Campos que o leitor muda para recalcular | Entradas |
+| Recurring: Activity Time / Recurrence Time | Métodos que só podem ser feitos de tempos em tempos | Farm recorrente |
+| Other Benefits | Benefícios que não são dinheiro nem XP | Notas |
 
-Todo farm tem dois resultados obrigatórios, para os farms poderem ser comparados entre si:
-- `lucro`: GP ganho em uma run
-- `minutos`: duração de uma run
+Os guias da wiki ficam guardados num banco consultável (`Bucket:money_making_guide`), o que permite **importar um guia direto da wiki** como ponto de partida.
 
-Com esses dois, o app calcula sozinho `gp_hora = lucro * 60 / minutos`.
+## O que o app acrescenta
 
-## Exemplos com as fórmulas da planilha original
+| Melhoria | Por quê |
+|---|---|
+| **Taxa do Mercado Geral (2%)** aplicada aos itens vendidos | No RS3 a venda no Mercado retém 2% desde 2023 (itens de até ~50 gp e títulos são isentos). Sem a taxa, o lucro fica superestimado |
+| **Fórmulas livres** em qualquer quantidade, preço ou tempo | A wiki só aceita números fixos por hora; o jogador precisa de contas como `MIN(estanho; cobre) * 75` |
+| **Por run e por hora** | A wiki normaliza tudo por hora; quem joga pensa em runs (um inventário, uma viagem, uma ida ao baú) |
+| **Valor esperado de drops raros** | `CHANCE(1; 500) * 48000000` entra no lucro como média, separado do lucro garantido |
+| **Limite de compra (a cada 4 h)** | Métodos de processamento travam quando o insumo atinge o limite do Mercado; o app avisa |
+| **Capital inicial e ROI** | Quanto dinheiro é preciso ter para começar e quanto retorna sobre o que foi gasto |
+| **Estimado × real** | Compara o GP/h do farm com o GP/h dos seus Registros daquele farm |
 
-**Pontas de Bronze**
+## Estrutura de um farm
+
+### 1. Cabeçalho
+- Nome, descrição, categoria, intensidade, VIP
+- Requisitos: habilidades e níveis, missões, itens, outros (texto)
+- Prós, contras, notas
+
+### 2. Ritmo
+| Modo | Uso | Exemplo |
+|---|---|---|
+| **Por run** | Quantidades e tempo de uma run; o app converte para hora | Lobos: 363 ossos e 363 carnes em 35 min |
+| **Por hora** | Igual à wiki | 1.200 minérios por hora |
+| **Por ação** | Quantidade por kill/ação × ações por hora | 0,8 osso por kill × 420 kills/h |
+| **Recorrente** | Tempo da atividade + intervalo para repetir | Corrida de ervas: 8 min a cada 80 min |
+
+### 3. Entradas
+Números que o jogador ajusta e as fórmulas usam: `estanho = 580`, `kills_por_hora = 420`, `bonus_barra = 10%`.
+
+### 4. Itens
+Cada linha é um item **consumido** ou **produzido**, com:
+- item do Mercado (nome da wiki) ou item sem preço; com nome de variável opcional (a quantidade fica em `nome` e o preço em `preco_nome`)
+- quantidade: número **ou fórmula** (vazio = 0, como no Excel)
+- preço: número **ou fórmula** (na v0.4, do Mercado ao vivo)
+- “vendido no Mercado?” (aplica a taxa de 2% nos produzidos)
+- chance (para drops: `1/500`) e nota
+
+### 5. XP
+Habilidade e XP por run, hora ou ação (número ou fórmula).
+
+### 6. Fórmulas extras
+Contas intermediárias com nome, como numa planilha: `barras = MIN(estanho; cobre)`.
+
+### 7. Resultados (calculados sempre)
+| Resultado | Conta |
+|---|---|
+| Receita bruta | Σ quantidade × preço dos produzidos |
+| Taxa do Mercado | 2% da receita dos itens vendidos (respeitando isenções) |
+| Custo | Σ quantidade × preço dos consumidos |
+| **Lucro por run** | receita − taxa − custo |
+| **Lucro por hora** | lucro por run × 60 ÷ minutos por run |
+| Valor esperado de drops | Σ chance × quantidade × preço dos drops (mostrado à parte) |
+| ROI | lucro ÷ custo |
+| XP por hora | por habilidade |
+| GP por XP | lucro ÷ XP (útil para métodos de treino que dão prejuízo) |
+| Capital inicial | custo de uma run + itens iniciais |
+| Recorrente | lucro por execução e por dia |
+
+## Exemplos (os farms da planilha original)
+
+**Farm de Lobos** (por run, Combate baixo, Moderada)
 ```
+Produz: Wolf bones × 363 · Raw wolf meat × 363 (vendidos no Mercado)
+Minutos por run: 35
+```
+
+**Barras de Ferro** (por run, Coleta + Processamento)
+```
+Entradas: minerio = 2106
+barras        = minerio / 2
+Produz:       Iron bar × barras
+minutos       = minerio * 1,2 / 60 + barras * 1,5 / 60
+Drop raro:    item de 48M, chance CHANCE(1; 500) por run
+Comparação:   SE(lucro > minerio * PRECO("Iron ore"); "Vale fundir"; "Venda o minério")
+```
+
+**Pontas de Bronze** (por run, Processamento)
+```
+Entradas: estanho = 580 · cobre = 580 · espiritos = 250
 barras        = MIN(estanho; cobre)
-barras_bonus  = ARRED(barras * 1,1)              ' 10% de chance de barra extra
-pontas        = barras_bonus * 75
-receita       = pontas * preco_pontas
-custo         = espiritos * (preco_esp_estanho + preco_esp_cobre)
-lucro         = receita - custo
-min_fundir    = barras / 26 * 45 / 60
-min_pontas    = barras_bonus * 2,4 / 60
-minutos       = min_mineracao + min_fundir + min_pontas
-```
-
-**Ferro**
-```
-barras   = minerio / 2
-lucro    = barras * preco_barra
-minutos  = minerio * 1,2 / 60 + barras * 1,5 / 60
-compare  = SE(lucro > minerio * preco_minerio; "Vale fundir"; "Venda o minério")
-```
-
-**Valor esperado de drop raro** (Raid de Goblin, 1 em 500, item de 48M)
-```
-drop_esperado = (1 / 500) * 48000000 * eventos_por_run
-lucro         = lucro_base + drop_esperado
+barras_bonus  = ARRED(barras * 1,1)
+Produz:       Bronze arrowheads × barras_bonus * 75   (preço abaixo de 50 gp: isento da taxa)
+Consome:      Tin stone spirit × espiritos · Copper stone spirit × espiritos
+minutos       = min_mineracao + barras / 26 * 45 / 60 + barras_bonus * 2,4 / 60
+Aviso:        limite de compra dos espíritos a cada 4 h
 ```
 
 ## Linguagem das fórmulas
 
-Parecida com o Excel em português, para quem já usa planilha não precisar aprender nada novo.
+Parecida com o Excel em português.
 
-- Operadores: `+ - * / ^ %` e parênteses; comparações `> < >= <= = <>`
-- Vírgula decimal (`1,5`) e `;` separando argumentos, como no Excel brasileiro
-- Nomes de variáveis sem acento e sem espaço (`preco_barra`), e o app sugere enquanto você digita
+- Operadores `+ - * / ^ %` e parênteses; comparações `> < >= <= = <>`
+- Vírgula decimal (`1,5`) e `;` separando argumentos
+- Nomes sem acento e sem espaço (`preco_barra`), com sugestões enquanto digita
 
 | Grupo | Funções |
 |---|---|
-| Básicas | `SOMA`, `MÉDIA`, `MÍNIMO` / `MIN`, `MÁXIMO` / `MAX`, `ARRED`, `ARREDONDAR.PARA.CIMA`, `ARREDONDAR.PARA.BAIXO`, `ABS`, `INT` |
+| Básicas | `SOMA`, `MÉDIA`, `MÍNIMO`/`MIN`, `MÁXIMO`/`MAX`, `ARRED`, `ARREDONDAR.PARA.CIMA`, `ARREDONDAR.PARA.BAIXO`, `ABS`, `INT` |
 | Lógicas | `SE`, `E`, `OU`, `NÃO` |
 | Avançadas | `RAIZ`, `POTÊNCIA`, `LOG`, `EXP`, `MOD` |
-| Do jogo | `CHANCE(1; 500)` → 0,002 · `ESPERADO(chance; valor)` · `XP_NIVEL(n)` · `NIVEL_XP(xp)` · `HORAS(min)` → texto “1h 08min” |
+| Do jogo | `PRECO("Iron bar")` preço do Mercado · `TAXA(valor)` 2% com isenções · `CHANCE(1; 500)` · `ESPERADO(chance; valor)` · `XP_NIVEL(n)` · `NIVEL_XP(xp)` · `HORAS(min)` |
 
-Motor: **math.js** (licença Apache-2.0), com as funções perigosas desligadas e as funções em português registradas por cima. Antes de calcular, o app confere se não há referência circular (`a` usa `b`, que usa `a`).
+Motor: **math.js** (Apache-2.0) com funções perigosas desligadas e as funções em português registradas por cima. Antes de calcular, o app verifica referência circular.
 
 ## Como o usuário cria um farm
 
-1. **Começar**: farm em branco, a partir de um modelo pronto (Lobos, Ferro, Pontas) ou descrevendo para a IA.
-2. **Entradas e itens**: adiciona números e busca itens do Mercado pelo nome, com autocompletar da wiki.
-3. **Fórmulas**: cada linha mostra o resultado ao lado, em tempo real, como uma célula do Excel.
-4. **Erros claros**: em vez de `#NOME?`, a linha mostra “`preco_barr` não existe. Você quis dizer `preco_barra`?”.
-5. **Resultados**: marca quais fórmulas aparecem no topo; `lucro` e `minutos` sempre aparecem.
-6. **Salvar e registrar**: o botão “Registrar run” leva os valores para os Registros.
+1. **Começar**: em branco, a partir de um modelo do app, **importando um guia da RuneScape Wiki**, ou descrevendo para a IA.
+2. **Escolher o ritmo**: por run, por hora, por ação ou recorrente.
+3. **Itens e entradas**: busca itens pelo nome, com preço ao vivo.
+4. **Fórmulas**: cada linha mostra o resultado ao lado, em tempo real.
+5. **Erros claros**: “`preco_barr` não existe. Você quis dizer `preco_barra`?”
+6. **Resultados** sempre visíveis no topo: lucro por run e por hora, ROI, XP/h.
+7. **Registrar run**: leva o farm e os valores para os Registros; o farm passa a mostrar o GP/h real ao lado do estimado.
 
 ## Ajuda da IA (DeepSeek)
 
 | Ação | O que a IA faz | O que o app faz |
 |---|---|---|
-| **Montar farm a partir de uma descrição** | Devolve entradas, itens e fórmulas em JSON | Valida tudo e mostra uma prévia; só aplica se o usuário confirmar |
-| **Explicar esta fórmula** | Explica em português simples | Mostra ao lado da linha |
-| **Por que deu erro?** | Lê a fórmula, o erro e as variáveis | Sugere uma correção que o usuário aceita ou recusa |
-| **Melhorar meu farm** | Sugere variáveis esquecidas (tempo de banco, chance de bônus, custo de poções) | Lista as sugestões sem mudar nada sozinho |
+| Montar farm a partir de uma descrição | Devolve cabeçalho, ritmo, itens e fórmulas em JSON | Valida, mostra prévia, só aplica com confirmação |
+| Explicar uma fórmula | Explica em português simples | Mostra ao lado da linha |
+| Por que deu erro? | Lê a fórmula, o erro e as variáveis | Sugere correção para aceitar ou recusar |
+| Melhorar meu farm | Aponta o que costuma faltar: taxa, tempo de banco, poções, reparos, limite de compra | Lista sugestões sem alterar nada |
 
-Regra de IHC: a IA **nunca** altera um farm sem confirmação, e toda sugestão aceita pode ser desfeita.
+A IA nunca altera um farm sem confirmação, e toda sugestão aceita pode ser desfeita.
 
 ## Modelo de dados
 
 | Tabela | Campos |
 |---|---|
-| `farms` | id, nome, descrição, prós, contras, criado/atualizado em |
-| `farm_vars` | farm_id, nome, tipo (`entrada` / `item` / `formula`), valor ou expressão, item da wiki (para `item`), rótulo, unidade, é_resultado, ordem |
+| `farms` | id, nome, `data` (definição completa do farm em JSON: cabeçalho, ritmo, entradas, itens, XP, fórmulas, origem, página da wiki), criado/atualizado/excluído em |
+| `runs.farm_id` | liga um registro ao farm de onde ele veio (para comparar estimado × real) |
 
-Exemplo de linha: `{ nome: "barras", tipo: "formula", expressao: "MIN(estanho; cobre)", rotulo: "Barras de bronze", unidade: "un" }`
+O farm é editado e salvo como um documento único, então fica em JSON; o mesmo formato é usado no arquivo `.rplfarm`.
+
+## Guias da wiki como base do assistente
+
+Os guias da RuneScape Wiki também alimentam o assistente de IA:
+
+- **Cópia local**: o app guarda os guias numa tabela `wiki_guides` (com a data da última atualização). Atualiza quando há internet; sem internet ou com a API fora do ar, usa a última cópia e avisa a data. O instalador pode já trazer uma cópia inicial.
+- **Filtro antes da IA**: o app escolhe localmente os 10 a 15 guias mais relevantes (níveis do jogador, categoria, intensidade pedida, preços atuais) e só eles vão para a IA, junto com os farms e registros do jogador. Barato, rápido e preciso.
+- **Crédito**: cada guia mostra “Fonte: RuneScape Wiki” com link. A licença exata do conteúdo da wiki será confirmada e registrada antes da v0.4.
+
+## Fases
+
+| Versão | Entrega |
+|---|---|
+| v0.3 ✅ | Construtor completo: cabeçalho, ritmo, entradas, itens, XP, fórmulas, resultados, taxa de 2%, modelos prontos, exportar/importar `.rplfarm`. Preços digitados ou por fórmula |
+| v0.4 | Preços ao vivo do Mercado nos farms, aviso de limite de compra, cópia local dos guias da wiki e **importar guia da RuneScape Wiki** como farm |
+| v0.5 | Estimado × real no Painel e nos farms |
+| v0.6 | IA monta, explica, corrige e sugere melhorias, usando guias da wiki, farms e registros como contexto |
 
 ## Compartilhar farms
 
-Um farm pode ser exportado e importado como arquivo `.rplfarm` (JSON), para os jogadores trocarem modelos entre si. Ao importar, o app valida as fórmulas e não executa nada além do motor de cálculo.
+Farms podem ser exportados e importados como `.rplfarm` (JSON). Ao importar, o app valida as fórmulas e não executa nada além do motor de cálculo.

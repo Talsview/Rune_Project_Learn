@@ -20,7 +20,7 @@ export function openDb(): DatabaseSync {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;')
   migrate(db)
   // Registros excluídos só podem ser desfeitos durante a sessão; ao abrir, são apagados de vez.
-  db.exec('DELETE FROM runs WHERE deleted_at IS NOT NULL')
+  db.exec('DELETE FROM runs WHERE deleted_at IS NOT NULL; DELETE FROM farms WHERE deleted_at IS NOT NULL')
   return db
 }
 

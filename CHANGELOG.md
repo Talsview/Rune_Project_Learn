@@ -4,6 +4,25 @@ Todas as mudanças relevantes do projeto. Formato baseado em [Keep a Changelog](
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-12-13
+
+### Adicionado
+- **Construtor de farms**, alinhado aos guias de dinheiro da RuneScape Wiki:
+  - ritmo por run, por hora, por ação ou recorrente;
+  - entradas, itens produzidos e gastos, XP e fórmulas com nome;
+  - quantidade, preço, chance, tempo e XP aceitam número ou fórmula, com o resultado ao lado em tempo real.
+- **Motor de fórmulas em português**, no estilo do Excel: vírgula decimal, `;` entre argumentos, `=` e `<>`, porcentagem e 25 funções (SOMA, MÍNIMO, SE, ARRED, ARREDONDAR.PARA.CIMA, CHANCE, ESPERADO, TAXA, PRECO, XP_NIVEL…).
+- Erros que dizem o que fazer: nome parecido (“Você quis dizer…?”), parêntese faltando, referência circular, divisão por zero e campos que dependem de um erro; botão “Ir para o erro”.
+- Resultados sempre visíveis: lucro por período e por hora, receita, **taxa de 2% do Mercado Geral** (isenção abaixo de 50 gp), custo, **drops raros como valor médio**, ROI, XP por hora, GP por XP e lucro por dia (recorrentes).
+- Modelos prontos: Farm de Lobos, Barras de Ferro e Pontas de Bronze (da planilha original), além de farm em branco.
+- Exportar e importar farms como arquivo `.rplfarm`; duplicar; excluir com Desfazer; aviso de alterações não salvas; **Ctrl+S** para salvar.
+- Ajuda de funções e variáveis do farm.
+- Registros podem ser ligados a um farm; “Registrar run” abre o formulário já preenchido.
+- Testes do motor de fórmulas e do cálculo dos farms (36 testes no total).
+
+### Alterado
+- Banco: migration 2 cria a tabela `farms` e a coluna `farm_id` nos registros.
+
 ## [0.2.0] - 2026-12-13
 
 ### Adicionado

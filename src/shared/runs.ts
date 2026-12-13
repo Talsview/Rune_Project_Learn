@@ -20,6 +20,8 @@ export interface RunInput {
   end: string | null // HH:MM
   kind: RunKind
   title: string
+  /** Farm de origem (opcional). */
+  farmId: string | null
   qty: number | null
   value: number // GP bruto
   cost: number // GP gasto
@@ -37,6 +39,7 @@ export interface Run extends RunInput {
 
 export interface RunFilter {
   kind?: RunKind
+  farmId?: string
   q?: string
   from?: string // AAAA-MM-DD
   to?: string // AAAA-MM-DD

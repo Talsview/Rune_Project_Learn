@@ -2,7 +2,7 @@
 
 Painel desktop para **RuneScape 3**: farms com cálculo de lucro, preços do Mercado Geral em tempo real, registro de tudo que você faz no jogo e um assistente com IA para leveling e formas de ganhar dinheiro.
 
-> Status: **v0.2 — Registros**. Já dá para registrar, editar, filtrar e exportar atividades; o Painel mostra lucro, horas e GP/h.
+> Status: **v0.3 — Construtor de farms**. Monte farms com fórmulas no estilo Excel, com taxa do Mercado, drops raros, XP e ROI; registre atividades e veja lucro e GP/h no Painel.
 
 ## Como rodar (desenvolvimento)
 
