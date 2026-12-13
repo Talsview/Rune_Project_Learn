@@ -8,6 +8,7 @@ import { Mercado } from './pages/Mercado'
 import { MarketStatus } from './components/MarketParts'
 import { Farms } from './pages/Farms'
 import { Painel } from './pages/Painel'
+import { useBossAlerts } from './components/Boss'
 import { Registros } from './pages/Registros'
 import { useRunActions } from './lib/runs'
 import { Configuracoes } from './pages/Configuracoes'
@@ -27,6 +28,7 @@ export default function App() {
   const [page, setPage] = useState<PageId>(fromHash)
   const [help, setHelp] = useState(false)
   const { openNew } = useRunActions()
+  useBossAlerts()
   const mainRef = useRef<HTMLElement>(null)
   const def = pageById(page)
   const View = VIEWS[page]

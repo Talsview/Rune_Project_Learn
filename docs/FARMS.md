@@ -184,7 +184,7 @@ Os guias da RuneScape Wiki também alimentam o assistente de IA:
 |---|---|
 | v0.3 ✅ | Construtor completo: cabeçalho, ritmo, entradas, itens, XP, fórmulas, resultados, taxa de 2%, modelos prontos, exportar/importar `.rplfarm`. Preços digitados ou por fórmula |
 | v0.4 ✅ | Preços ao vivo do Mercado nos farms, aviso de limite de compra, cópia local dos guias da wiki e **importar guia da RuneScape Wiki** como farm |
-| v0.5 | Estimado × real no Painel e nos farms |
+| v0.5 ✅ | Estimado × real no Painel e nos farms |
 | v0.6 | IA monta, explica, corrige e sugere melhorias, usando guias da wiki, farms e registros como contexto |
 
 ## Compartilhar farms
