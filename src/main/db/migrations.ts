@@ -50,5 +50,53 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE runs ADD COLUMN farm_id TEXT;
       CREATE INDEX idx_runs_farm ON runs(farm_id);
     `
+  },
+  {
+    version: 3,
+    name: 'mercado geral e guias da wiki',
+    sql: `
+      CREATE TABLE watchlist (
+        name      TEXT PRIMARY KEY COLLATE NOCASE,   -- nome exato do item na wiki (inglês)
+        label     TEXT NOT NULL DEFAULT '',          -- nome em português
+        added_at  TEXT NOT NULL
+      );
+      CREATE TABLE prices (
+        name        TEXT PRIMARY KEY COLLATE NOCASE,
+        item_id     TEXT,
+        price       REAL NOT NULL,
+        volume      REAL,
+        price_ts    TEXT,                            -- quando a wiki registrou o preço
+        fetched_at  TEXT NOT NULL,                   -- quando o app buscou
+        prev_price  REAL                             -- último preço diferente (variação)
+      );
+      CREATE TABLE price_history (
+        name    TEXT NOT NULL COLLATE NOCASE,
+        ts      INTEGER NOT NULL,                    -- ms
+        price   REAL NOT NULL,
+        volume  REAL,
+        PRIMARY KEY (name, ts)
+      );
+      CREATE TABLE ge_limits (
+        name       TEXT PRIMARY KEY COLLATE NOCASE,
+        buy_limit  INTEGER NOT NULL
+      );
+      CREATE TABLE wiki_guides (
+        key         TEXT PRIMARY KEY,                -- página#versão
+        page_name   TEXT NOT NULL,
+        version     TEXT NOT NULL DEFAULT '',
+        activity    TEXT NOT NULL,
+        category    TEXT NOT NULL DEFAULT '',
+        intensity   TEXT NOT NULL DEFAULT '',
+        members     INTEGER NOT NULL DEFAULT 1,
+        recurring   INTEGER NOT NULL DEFAULT 0,
+        value       REAL,
+        json        TEXT NOT NULL
+      );
+      CREATE TABLE sync_state (
+        key         TEXT PRIMARY KEY,                -- prices | limits | guides
+        updated_at  TEXT,
+        error       TEXT
+      );
+    `
   }
 ]

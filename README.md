@@ -2,7 +2,7 @@
 
 Painel desktop para **RuneScape 3**: farms com cálculo de lucro, preços do Mercado Geral em tempo real, registro de tudo que você faz no jogo e um assistente com IA para leveling e formas de ganhar dinheiro.
 
-> Status: **v0.3 — Construtor de farms**. Monte farms com fórmulas no estilo Excel, com taxa do Mercado, drops raros, XP e ROI; registre atividades e veja lucro e GP/h no Painel.
+> Status: **v0.4 — Mercado**. Preços ao vivo da RuneScape Wiki (também dentro dos farms), histórico de 90 dias, limite de compra e ~900 guias da wiki para criar farms. Funciona sem internet com os últimos dados.
 
 ## Como rodar (desenvolvimento)
 
@@ -48,4 +48,4 @@ Electron · TypeScript · React · Vite · SQLite. Detalhes em [docs/ARQUITETURA
 
 ## Fontes de dados
 
-Preços e informações vêm das APIs públicas da [RuneScape Wiki](https://runescape.wiki/w/RuneScape:APIs). Este projeto não é afiliado à Jagex.
+Preços, limites de compra e guias de dinheiro vêm das APIs públicas da [RuneScape Wiki](https://runescape.wiki/w/RuneScape:APIs), cujo conteúdo é publicado sob licença Creative Commons (atribuição). Este projeto não é afiliado à Jagex nem à wiki.

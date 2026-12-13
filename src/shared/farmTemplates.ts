@@ -1,5 +1,5 @@
 // Modelos prontos, baseados nos farms da planilha original.
-// Preços de referência do Mercado Geral em 12/12/2026 (RuneScape Wiki); a partir da v0.4 vêm ao vivo.
+// Itens com nome da wiki e preço vazio usam o preço do Mercado Geral ao vivo.
 import { blankFarm, newId, type Farm, type FarmItem } from './farms'
 
 export interface FarmTemplate {
@@ -50,16 +50,14 @@ export const FARM_TEMPLATES: FarmTemplate[] = [
             wikiName: 'Wolf bones',
             label: 'Ossos de lobo',
             name: 'ossos',
-            qty: 'lobos',
-            price: '733'
+            qty: 'lobos'
           }),
           item({
             direction: 'out',
             wikiName: 'Raw wolf meat',
             label: 'Carne de lobo crua',
             name: 'carnes',
-            qty: 'lobos',
-            price: '2162'
+            qty: 'lobos'
           })
         ]
       })
@@ -84,7 +82,12 @@ export const FARM_TEMPLATES: FarmTemplate[] = [
         },
         inputs: [
           { id: newId(), name: 'minerio', label: 'Minérios minerados', value: '2106' },
-          { id: newId(), name: 'preco_minerio', label: 'Preço do minério de ferro', value: '489' }
+          {
+            id: newId(),
+            name: 'preco_minerio',
+            label: 'Preço do minério de ferro',
+            value: 'PRECO("Iron ore")'
+          }
         ],
         items: [
           item({
@@ -92,8 +95,7 @@ export const FARM_TEMPLATES: FarmTemplate[] = [
             wikiName: 'Iron bar',
             label: 'Barra de ferro',
             name: 'barras',
-            qty: 'minerio / 2',
-            price: '1694'
+            qty: 'minerio / 2'
           }),
           item({
             direction: 'out',
@@ -163,22 +165,19 @@ export const FARM_TEMPLATES: FarmTemplate[] = [
             wikiName: 'Bronze arrowheads',
             label: 'Pontas de flecha de bronze',
             name: 'pontas',
-            qty: 'barras_bonus * 75',
-            price: '14'
+            qty: 'barras_bonus * 75'
           }),
           item({
             direction: 'in',
             wikiName: 'Tin stone spirit',
             label: 'Espírito da pedra de estanho',
-            qty: 'espiritos',
-            price: '47'
+            qty: 'espiritos'
           }),
           item({
             direction: 'in',
             wikiName: 'Copper stone spirit',
             label: 'Espírito da pedra de cobre',
-            qty: 'espiritos',
-            price: '29'
+            qty: 'espiritos'
           })
         ]
       })

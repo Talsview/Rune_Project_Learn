@@ -28,7 +28,7 @@ Os guias da wiki ficam guardados num banco consultável (`Bucket:money_making_gu
 
 | Melhoria | Por quê |
 |---|---|
-| **Taxa do Mercado Geral (2%)** aplicada aos itens vendidos | No RS3 a venda no Mercado retém 2% desde 2023 (itens de até ~50 gp e títulos são isentos). Sem a taxa, o lucro fica superestimado |
+| **Taxa do Mercado Geral (2%)** aplicada aos itens vendidos | No RS3 a venda no Mercado retém 2% desde 2023. O app usa a mesma conta da wiki: `preço − floor(preço ÷ 50)`, isento até 49 gp |
 | **Fórmulas livres** em qualquer quantidade, preço ou tempo | A wiki só aceita números fixos por hora; o jogador precisa de contas como `MIN(estanho; cobre) * 75` |
 | **Por run e por hora** | A wiki normaliza tudo por hora; quem joga pensa em runs (um inventário, uma viagem, uma ida ao baú) |
 | **Valor esperado de drops raros** | `CHANCE(1; 500) * 48000000` entra no lucro como média, separado do lucro garantido |
@@ -165,14 +165,25 @@ Os guias da RuneScape Wiki também alimentam o assistente de IA:
 
 - **Cópia local**: o app guarda os guias numa tabela `wiki_guides` (com a data da última atualização). Atualiza quando há internet; sem internet ou com a API fora do ar, usa a última cópia e avisa a data. O instalador pode já trazer uma cópia inicial.
 - **Filtro antes da IA**: o app escolhe localmente os 10 a 15 guias mais relevantes (níveis do jogador, categoria, intensidade pedida, preços atuais) e só eles vão para a IA, junto com os farms e registros do jogador. Barato, rápido e preciso.
-- **Crédito**: cada guia mostra “Fonte: RuneScape Wiki” com link. A licença exata do conteúdo da wiki será confirmada e registrada antes da v0.4.
+- **Crédito**: cada guia mostra “Fonte: RuneScape Wiki” com link. O conteúdo da wiki é Creative Commons (a Weird Gloop, que mantém a wiki, indica CC BY-NC-SA 3.0): o app atribui a fonte, não tem uso comercial e não usa os guias para treinar IA, só como consulta citada.
+
+### Como um guia vira farm
+
+| Guia da wiki | Farm |
+|---|---|
+| por hora | ritmo **por hora** |
+| por kill (`isperkill`, `default_kph`) | ritmo **por ação**, com ações por hora; itens “por hora” viram `qtd / acoes_por_hora` |
+| recorrente (`time`, `recurrence`) | ritmo **recorrente** |
+| item com preço do Mercado (`gemw`) | preço vazio (= Mercado ao vivo), vendido no Mercado |
+| item com valor próprio (moedas, intransferível) | preço fixo, sem taxa |
+| requisitos (HTML da wiki) | texto limpo em “Requisitos” |
 
 ## Fases
 
 | Versão | Entrega |
 |---|---|
 | v0.3 ✅ | Construtor completo: cabeçalho, ritmo, entradas, itens, XP, fórmulas, resultados, taxa de 2%, modelos prontos, exportar/importar `.rplfarm`. Preços digitados ou por fórmula |
-| v0.4 | Preços ao vivo do Mercado nos farms, aviso de limite de compra, cópia local dos guias da wiki e **importar guia da RuneScape Wiki** como farm |
+| v0.4 ✅ | Preços ao vivo do Mercado nos farms, aviso de limite de compra, cópia local dos guias da wiki e **importar guia da RuneScape Wiki** como farm |
 | v0.5 | Estimado × real no Painel e nos farms |
 | v0.6 | IA monta, explica, corrige e sugere melhorias, usando guias da wiki, farms e registros como contexto |
 

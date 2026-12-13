@@ -4,6 +4,27 @@ Todas as mudanças relevantes do projeto. Formato baseado em [Keep a Changelog](
 
 ## [Não lançado]
 
+## [0.4.0] - 2026-12-13
+
+### Adicionado
+- **Mercado Geral** com preços da RuneScape Wiki: itens acompanhados, preço, variação (seta + cor), volume e **limite de compra a cada 4 h**.
+- Itens usados nos farms são acompanhados automaticamente.
+- Sugestões de nomes de itens da wiki enquanto digita (Mercado e farms).
+- **Histórico de 90 dias** com gráfico, mínimo, máximo e média; link para a página do item na wiki.
+- Atualização automática dos preços (Desligada, 5, 10, 30 ou 60 min; padrão 10) e botão “Atualizar agora”.
+- Status no topo de todas as telas: “Preços atualizados há X min”, “Atualizando…” ou “Sem atualizar”.
+- **Funciona sem internet**: preços, histórico, limites e guias ficam guardados no computador e o app mostra a data deles.
+- **Farms usam o preço do Mercado ao vivo** quando o preço do item está vazio. O campo mostra “Mercado: 1.694”, e `PRECO("item")` funciona para qualquer item do Mercado.
+- **Aviso de limite de compra** nos itens gastos, com o tempo até o estoque acabar.
+- **Guias de dinheiro da RuneScape Wiki** (~900): baixados uma vez, atualizados semanalmente, com busca. **Criar farm a partir de um guia**, convertendo ritmo por hora, por kill ou recorrente, itens, XP e requisitos.
+- Configurações: intervalo de atualização, baixar ou atualizar guias e crédito à RuneScape Wiki.
+- Testes da leitura das APIs (com respostas simuladas), da conversão de guias e dos preços nos farms (51 testes no total).
+
+### Alterado
+- Modelos de farm passam a usar o preço do Mercado ao vivo em vez de preços fixos.
+- Taxa do Mercado calculada exatamente como na wiki.
+- Banco: migration 3 com as tabelas de Mercado, histórico, limites, guias e estado das sincronizações.
+
 ## [0.3.0] - 2026-12-13
 
 ### Adicionado
