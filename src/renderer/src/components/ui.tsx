@@ -175,13 +175,15 @@ export function Dialog({
   title,
   onClose,
   children,
-  footer
+  footer,
+  wide
 }: {
   open: boolean
   title: string
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
+  wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -193,6 +195,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      className={wide ? 'wide' : undefined}
       onCancel={(e) => {
         e.preventDefault()
         onClose()

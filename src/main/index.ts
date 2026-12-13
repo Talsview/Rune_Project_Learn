@@ -1,8 +1,13 @@
 // Processo principal: cria a janela e responde aos pedidos da interface.
-import { app, BrowserWindow, ipcMain, shell, Menu } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, Menu, dialog } from 'electron'
 import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { backup } from 'node:sqlite'
 import icon from '../../resources/icon.png?asset'
 import { loadSettings, saveSettings } from './settings'
+import { openDb, closeDb, getDb, dbPath } from './db'
+import { listRuns, createRun, updateRun, removeRun, restoreRun, runTitles, runsCsv } from './db/runs'
+import type { RunFilter, RunInput } from '../shared/runs'
 import type { IpcResult } from '../shared/types'
 
 let win: BrowserWindow | null = null
@@ -81,6 +86,7 @@ function registerIpc(): void {
   handle('app:info', () => ({
     version: app.getVersion(),
     dataPath: app.getPath('userData'),
+    dbPath: dbPath(),
     electron: process.versions.electron
   }))
   handle('settings:get', () => loadSettings())
@@ -89,6 +95,41 @@ function registerIpc(): void {
     await shell.openPath(app.getPath('userData'))
   })
   handle('link:open', (url: unknown) => openSafe(String(url)))
+
+  // registros
+  handle('runs:list', (filter: unknown) => listRuns((filter ?? {}) as RunFilter))
+  handle('runs:create', (input: unknown) => createRun(input as RunInput))
+  handle('runs:update', (id: unknown, input: unknown) => updateRun(String(id), input as RunInput))
+  handle('runs:remove', (id: unknown) => removeRun(String(id)))
+  handle('runs:restore', (id: unknown) => restoreRun(String(id)))
+  handle('runs:titles', () => runTitles())
+  handle('runs:exportCsv', async () => {
+    const r = await dialog.showSaveDialog(win!, {
+      title: 'Exportar registros',
+      defaultPath: `RuneProjectLearn-registros-${today()}.csv`,
+      filters: [{ name: 'Planilha CSV', extensions: ['csv'] }]
+    })
+    if (r.canceled || !r.filePath) return null
+    writeFileSync(r.filePath, runsCsv(), 'utf8')
+    return r.filePath
+  })
+
+  // backup do banco (cópia consistente, mesmo com o app aberto)
+  handle('data:backup', async () => {
+    const r = await dialog.showSaveDialog(win!, {
+      title: 'Salvar backup',
+      defaultPath: `RuneProjectLearn-backup-${today()}.db`,
+      filters: [{ name: 'Banco de dados', extensions: ['db'] }]
+    })
+    if (r.canceled || !r.filePath) return null
+    await backup(getDb(), r.filePath)
+    return r.filePath
+  })
+}
+
+function today(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -103,9 +144,20 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     app.setAppUserModelId('com.talsview.runeprojectlearn')
     Menu.setApplicationMenu(null)
+    try {
+      openDb()
+    } catch (err) {
+      dialog.showErrorBox(
+        'Não foi possível abrir os dados',
+        `${(err as Error).message}\n\nSeus dados estão em: ${dbPath()}\nFeche outras cópias do app e tente de novo.`
+      )
+      app.quit()
+      return
+    }
     registerIpc()
     createWindow()
   })
 
   app.on('window-all-closed', () => app.quit())
+  app.on('will-quit', () => closeDb())
 }

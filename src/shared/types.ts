@@ -1,4 +1,5 @@
 // Tipos compartilhados entre o processo principal, o preload e a interface.
+import type { Run, RunFilter, RunInput } from './runs'
 
 export type ThemeChoice = 'system' | 'dark' | 'light'
 export type FontSize = 'normal' | 'large'
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
 export interface AppInfo {
   version: string
   dataPath: string
+  dbPath: string
   electron: string
 }
 
@@ -29,4 +31,20 @@ export interface RplApi {
   setSettings(patch: Partial<Settings>): Promise<Settings>
   openDataFolder(): Promise<void>
   openLink(url: string): Promise<void>
+
+  runs: {
+    list(filter?: RunFilter): Promise<Run[]>
+    create(input: RunInput): Promise<Run>
+    update(id: string, input: RunInput): Promise<Run>
+    /** Exclusão reversível: pode ser desfeita com restore() até o app fechar. */
+    remove(id: string): Promise<void>
+    restore(id: string): Promise<void>
+    titles(): Promise<string[]>
+    exportCsv(): Promise<string | null>
+  }
+
+  data: {
+    /** Salva uma cópia do banco onde o usuário escolher. Devolve o caminho ou null se cancelou. */
+    backup(): Promise<string | null>
+  }
 }
