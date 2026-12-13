@@ -4,7 +4,7 @@
 |---|---|---|
 | **v0.0.x** ✅ | Planejamento e documentação | Arquitetura, IHC e versionamento decididos |
 | **v0.1** ✅ | Esqueleto | App abre no Windows com navegação lateral, temas claro/escuro e componentes base |
-| **v0.2** | Dados e Registros | SQLite com migrations; criar, editar, filtrar e excluir (com Desfazer) atividades |
+| **v0.2** ✅ | Dados e Registros | SQLite com migrations; criar, editar, filtrar e excluir (com Desfazer) atividades |
 | **v0.3** | Construtor de farms | Entradas, itens, fórmulas no estilo Excel com resultado em tempo real, erros claros, modelos prontos, exportar/importar `.rplfarm` |
 | **v0.4** | Mercado | Preços ao vivo, autocompletar de itens, variação e histórico de 90 dias |
 | **v0.5** | Painel | Indicadores, gráfico acumulado, lucro por atividade e boss sazonal |
