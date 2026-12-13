@@ -2,7 +2,25 @@
 
 Painel desktop para **RuneScape 3**: farms com cálculo de lucro, preços do Mercado Geral em tempo real, registro de tudo que você faz no jogo e um assistente com IA para leveling e formas de ganhar dinheiro.
 
-> Status: **planejamento** (v0.0.x). Ainda não há versão para instalar.
+> Status: **v0.1 — esqueleto**. A janela, a navegação e o visual estão prontos; as funcionalidades chegam nas próximas versões.
+
+## Como rodar (desenvolvimento)
+
+Pré-requisito: [Node.js](https://nodejs.org) 22 LTS ou mais novo.
+
+```bash
+npm install        # instala as dependências (primeira vez)
+npm run dev        # abre o app com recarga automática
+```
+
+| Comando | O que faz |
+|---|---|
+| `npm run dev` | Abre o app em modo de desenvolvimento |
+| `npm run typecheck` | Confere os tipos do TypeScript |
+| `npm run lint` | Procura problemas no código |
+| `npm run format` | Formata o código com o Prettier |
+| `npm run build` | Gera a versão de produção em `out/` |
+| `npm run dist` | Gera o instalador e a versão portátil do Windows em `dist/` |
 
 ## Funcionalidades planejadas
 

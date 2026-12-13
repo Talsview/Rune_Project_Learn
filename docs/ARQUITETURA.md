@@ -36,25 +36,34 @@ Configuração de segurança da janela: `contextIsolation: true`, `nodeIntegrati
 
 ## Estrutura de pastas
 
+Ferramenta de build: **electron-vite** (um só comando compila main, preload e renderer).
+
 ```
 Rune_Project_Learn/
 ├─ src/
-│  ├─ main/          processo principal
-│  │  ├─ db/         SQLite: conexão, migrations, repositórios
-│  │  ├─ services/   preços (RuneScape Wiki), IA (provedores), backup
-│  │  └─ ipc/        handlers por domínio
-│  ├─ preload/       ponte segura
-│  ├─ renderer/      interface React
-│  │  ├─ pages/      Painel, Mercado, Farms, Registros, Assistente, Configurações
-│  │  ├─ components/ componentes reutilizáveis (design system)
-│  │  ├─ styles/     tokens de cor, tipografia, espaçamento
-│  │  └─ lib/        formatação e utilidades
-│  ├─ formulas/      motor de fórmulas (math.js + funções em português), sem dependência de tela
-│  └─ shared/        tipos usados por main e renderer
-├─ resources/        ícones do app
-├─ tests/
+│  ├─ main/                processo principal
+│  │  ├─ index.ts          janela, segurança, canais IPC
+│  │  ├─ settings.ts       preferências (JSON) — v0.1
+│  │  ├─ db/               SQLite: conexão, migrations, repositórios — v0.2
+│  │  └─ services/         preços (RuneScape Wiki), IA (provedores), backup — v0.4+
+│  ├─ preload/             ponte segura (window.rpl) e tipos
+│  ├─ renderer/
+│  │  ├─ index.html        CSP da interface
+│  │  └─ src/
+│  │     ├─ App.tsx        layout, navegação, atalhos
+│  │     ├─ routes.ts      telas e atalhos
+│  │     ├─ pages/         uma tela por arquivo
+│  │     ├─ components/    design system (ui.tsx, Toast.tsx)
+│  │     ├─ styles/        tokens.css e base.css
+│  │     └─ lib/           estado compartilhado e utilidades
+│  ├─ formulas/            motor de fórmulas (math.js + funções em português) — v0.3
+│  └─ shared/              tipos usados por main, preload e renderer
+├─ resources/              ícone usado pela janela
+├─ build/                  ícone do instalador (.ico)
+├─ electron.vite.config.ts
+├─ electron-builder.yml    instalador NSIS e versão portátil
 ├─ docs/
-└─ .github/workflows/
+└─ .github/workflows/      build e release — v0.7
 ```
 
 ## Dados
