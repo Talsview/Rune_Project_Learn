@@ -3,6 +3,7 @@
 import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { sanitizeBoss } from '../shared/boss'
 import { DEFAULT_SETTINGS, REFRESH_OPTIONS, type RefreshMinutes, type Settings } from '../shared/types'
 
 const file = (): string => join(app.getPath('userData'), 'preferencias.json')
@@ -13,6 +14,7 @@ function sanitize(input: Partial<Settings>): Partial<Settings> {
   if (input.fontSize === 'normal' || input.fontSize === 'large') out.fontSize = input.fontSize
   if (REFRESH_OPTIONS.includes(input.priceRefreshMin as RefreshMinutes))
     out.priceRefreshMin = input.priceRefreshMin
+  if (input.boss !== undefined) out.boss = sanitizeBoss(input.boss)
   return out
 }
 

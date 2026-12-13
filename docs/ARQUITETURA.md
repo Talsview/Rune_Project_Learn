@@ -22,6 +22,8 @@ Registro das decisões técnicas do RuneProjectLearn. Toda mudança de decisão 
 | 14 | 2026-12-13 | Dados de mercado e guias vêm só da **RuneScape Wiki**, buscados pelo processo principal e **guardados no SQLite** | O app funciona sem internet com os últimos dados; a interface nunca acessa a rede |
 | 15 | 2026-12-13 | Taxa do Mercado igual à da wiki: `preço − floor(preço ÷ 50)` para itens acima de 49 gp, sem teto | Os números do app batem com os guias da wiki (Module:Mmgtable) |
 | 16 | 2026-12-13 | Conteúdo da wiki usado com **atribuição** (“Fonte: RuneScape Wiki” + link) e sem uso comercial | Licença Creative Commons da wiki (Weird Gloop indica CC BY-NC-SA 3.0) |
+| 17 | 2026-12-13 | GP/h do Painel e do estimado × real usam **só atividades com início e término** | Atividades sem horário (ex.: um drop) entram no lucro, mas não distorcem a média por hora |
+| 18 | 2026-12-13 | Boss sazonal configurado nas **preferências** e aviso por **notificação do Windows** (opcional) | O horário depende de cada evento; o jogador decide se quer ser avisado |
 
 ## Camadas
 
@@ -70,6 +72,8 @@ Rune_Project_Learn/
 │     ├─ farmTemplates.ts  modelos prontos
 │     ├─ market.ts         tipos do Mercado e dos guias
 │     ├─ mmg.ts            conversão de guia da wiki em farm
+│     ├─ dashboard.ts      períodos, totais, acumulado, por atividade, estimado × real
+│     └─ boss.ts           horários do boss sazonal
 │     └─ formulas/         motor de fórmulas (parser.ts, engine.ts, functions.ts)
 ├─ resources/              ícone usado pela janela
 ├─ build/                  ícone do instalador (.ico)
@@ -91,7 +95,7 @@ Rune_Project_Learn/
 | `ge_limits` | limite de compra a cada 4 h — **v0.4** |
 | `wiki_guides` | cópia local dos guias de dinheiro (JSON da wiki) — **v0.4** |
 | `sync_state` | última atualização e último erro de cada fonte — **v0.4** |
-| `settings` | tema, tamanho da fonte, intervalo de atualização, modelo da IA, boss sazonal |
+| `settings` (arquivo `preferencias.json`) | tema, tamanho da fonte, intervalo de atualização dos preços, boss sazonal; modelo da IA (v0.6) |
 | `profile` | nome no jogo, níveis, metas |
 
 O banco fica em `runeprojectlearn.db` na pasta de dados do app. As migrations ficam em `src/main/db/migrations.ts` e a versão aplicada em `PRAGMA user_version`; uma migration publicada nunca é alterada, só se cria uma nova.

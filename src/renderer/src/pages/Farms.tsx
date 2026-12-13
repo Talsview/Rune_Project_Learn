@@ -44,7 +44,9 @@ import { Button, Card, Dialog, EmptyState, Field, Segmented } from '@renderer/co
 import { ExprInput, FunctionHelp, Section, fmtValue } from '@renderer/components/FarmParts'
 import { useToast } from '@renderer/components/Toast'
 import { notifyFarmsChanged, useFarms } from '@renderer/lib/farms'
-import { useRunActions } from '@renderer/lib/runs'
+import { useRunActions, useRuns } from '@renderer/lib/runs'
+import { compareFarms } from '@shared/dashboard'
+import { ChangeBadge } from '@renderer/components/MarketParts'
 import { full, gp } from '@renderer/lib/format'
 import { useMarket } from '@renderer/lib/market'
 import { WikiItemInput } from '@renderer/components/MarketParts'
@@ -461,6 +463,8 @@ function FarmEditor({
   const period = PERIOD_LABELS[farm.rhythm.mode]
   const savedClean = isSaved && !dirty
   const limits = buyLimitWarnings(farm, ev, market)
+  const { runs: farmRuns } = useRuns({ farmId: farm.id })
+  const real = isSaved && r ? compareFarms([farm], farmRuns, () => r.profitPerHour)[0] : undefined
 
   const updateList = <K extends 'inputs' | 'items' | 'xp' | 'formulas'>(
     key: K,
@@ -547,6 +551,19 @@ function FarmEditor({
                 <div className="res">
                   <span>Drops (média)</span>
                   <b>+{gp(r.drops)}</b>
+                </div>
+              )}
+              {real && (
+                <div
+                  className="res"
+                  title="GP/h dos registros ligados a este farm (com horário), comparado ao estimado."
+                >
+                  <span>
+                    Real ({real.runs} {real.runs === 1 ? 'run' : 'runs'})
+                  </span>
+                  <b>
+                    {real.realGph !== null ? gp(real.realGph) : '—'} <ChangeBadge pct={real.diff} />
+                  </b>
                 </div>
               )}
               <div className="res">
