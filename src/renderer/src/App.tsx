@@ -3,7 +3,9 @@ import { Keyboard, Plus } from 'lucide-react'
 import { PAGES, pageById, type PageId } from './routes'
 import { BrandMark } from './components/Brand'
 import { Button, Dialog } from './components/ui'
-import { Mercado, Assistente } from './pages/Placeholders'
+import { Assistente } from './pages/Placeholders'
+import { Mercado } from './pages/Mercado'
+import { MarketStatus } from './components/MarketParts'
 import { Farms } from './pages/Farms'
 import { Painel } from './pages/Painel'
 import { Registros } from './pages/Registros'
@@ -117,6 +119,7 @@ export default function App() {
               <p className="sub">{def.subtitle}</p>
             </div>
             <div className="top-actions">
+              <MarketStatus />
               <Button variant="primary" icon={Plus} onClick={() => openNew()} title="Nova atividade (Ctrl+N)">
                 Nova atividade
               </Button>

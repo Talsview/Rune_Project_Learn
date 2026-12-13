@@ -6,14 +6,17 @@ import App from './App'
 import { SettingsProvider } from './lib/settings'
 import { ToastProvider } from './components/Toast'
 import { RunDialogProvider } from './lib/runs'
+import { MarketProvider } from './lib/market'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SettingsProvider>
       <ToastProvider>
-        <RunDialogProvider>
-          <App />
-        </RunDialogProvider>
+        <MarketProvider>
+          <RunDialogProvider>
+            <App />
+          </RunDialogProvider>
+        </MarketProvider>
       </ToastProvider>
     </SettingsProvider>
   </StrictMode>

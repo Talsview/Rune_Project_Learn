@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Monitor, Moon, Sun, FolderOpen, ExternalLink, DatabaseBackup } from 'lucide-react'
-import type { AppInfo, FontSize, ThemeChoice } from '@shared/types'
+import { Monitor, Moon, Sun, FolderOpen, ExternalLink, DatabaseBackup, BookOpen } from 'lucide-react'
+import {
+  REFRESH_OPTIONS,
+  type AppInfo,
+  type FontSize,
+  type RefreshMinutes,
+  type ThemeChoice
+} from '@shared/types'
+import type { GuideStatus } from '@shared/market'
+import { timeAgo } from '@renderer/lib/market'
 import { Button, Card, Segmented } from '@renderer/components/ui'
 import { useSettings } from '@renderer/lib/settings'
 import { useToast } from '@renderer/components/Toast'
@@ -9,13 +17,29 @@ export function Configuracoes() {
   const { settings, update } = useSettings()
   const toast = useToast()
   const [info, setInfo] = useState<AppInfo | null>(null)
+  const [guides, setGuides] = useState<GuideStatus | null>(null)
 
   useEffect(() => {
     window.rpl
       ?.info()
       .then(setInfo)
       .catch(() => {})
+    if (!window.rpl) return
+    const load = () =>
+      window.rpl.guides
+        .status()
+        .then(setGuides)
+        .catch(() => {})
+    void load()
+    return window.rpl.guides.onUpdated(() => void load())
   }, [])
+
+  const syncGuides = async () => {
+    const s = await window.rpl.guides.sync()
+    setGuides(s)
+    if (s.error) toast('Não consegui atualizar os guias: ' + s.error, { type: 'err', timeout: 9000 })
+    else toast(`${s.count} guias da wiki atualizados.`, { type: 'ok' })
+  }
 
   const openFolder = () =>
     window.rpl
@@ -69,6 +93,52 @@ export function Configuracoes() {
             ]}
           />
         </div>
+      </Card>
+
+      <Card title="Mercado e RuneScape Wiki">
+        <div className="settings-row">
+          <div>
+            <b>Atualizar preços automaticamente</b>
+            <p className="muted small" style={{ margin: 0 }}>
+              Busca os preços dos itens acompanhados e dos usados nos farms. A wiki atualiza os preços algumas
+              vezes por dia.
+            </p>
+          </div>
+          <Segmented<string>
+            label="Intervalo de atualização"
+            value={String(settings.priceRefreshMin)}
+            onChange={(v) => update({ priceRefreshMin: Number(v) as RefreshMinutes })}
+            options={REFRESH_OPTIONS.map((m) => ({
+              value: String(m),
+              label: m === 0 ? 'Desligado' : `${m} min`
+            }))}
+          />
+        </div>
+        <div className="settings-row">
+          <div>
+            <b>Guias de dinheiro da wiki</b>
+            <p className="muted small" style={{ margin: 0 }}>
+              {guides?.count
+                ? `${guides.count} guias guardados no computador · atualizados ${timeAgo(guides.updatedAt)} (o app atualiza toda semana).`
+                : 'Ainda não baixados. Servem para criar farms a partir de guias e, na v0.6, para o assistente.'}
+              {guides?.error && <span className="field-error"> Último erro: {guides.error}</span>}
+            </p>
+          </div>
+          <Button icon={BookOpen} onClick={syncGuides} disabled={guides?.running}>
+            {guides?.running ? 'Baixando…' : guides?.count ? 'Atualizar guias' : 'Baixar guias'}
+          </Button>
+        </div>
+        <p className="muted small" style={{ margin: '10px 0 0' }}>
+          Preços, limites de compra e guias vêm da{' '}
+          <a
+            href="#"
+            onClick={(e) => (e.preventDefault(), void window.rpl.openLink('https://runescape.wiki'))}
+          >
+            RuneScape Wiki
+          </a>
+          , cujo conteúdo é publicado sob licença Creative Commons (atribuição). O RuneProjectLearn não é
+          afiliado à Jagex nem à wiki.
+        </p>
       </Card>
 
       <Card title="Dados">

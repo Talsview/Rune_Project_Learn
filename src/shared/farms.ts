@@ -235,7 +235,17 @@ const probability = (v: Value): string | undefined =>
     ? undefined
     : 'A chance precisa ficar entre 0 e 1. Use CHANCE(1; 500).'
 
-export function evaluateFarm(farm: Farm): FarmEvaluation {
+/** Preço e limite de compra de um item no Mercado (nome da wiki). */
+export type MarketLookup = (wikiName: string) => { price: number; limit: number | null } | undefined
+
+/** De onde vem o preço de um item: digitado, do Mercado ou nenhum. */
+export function priceSource(it: FarmItem, market?: MarketLookup): 'fixed' | 'market' | 'none' {
+  if (it.price.trim()) return 'fixed'
+  if (it.wikiName.trim() && market?.(it.wikiName.trim())) return 'market'
+  return 'none'
+}
+
+export function evaluateFarm(farm: Farm, market?: MarketLookup): FarmEvaluation {
   const cells: Cell[] = []
   const mode = farm.rhythm.mode
 
@@ -303,7 +313,8 @@ export function evaluateFarm(farm: Farm): FarmEvaluation {
       label: `Preço de ${itemLabel(it)}`,
       expr: it.price,
       numeric: true,
-      emptyAs: 0,
+      // preço vazio = preço do Mercado (se o item tiver nome da wiki e preço conhecido)
+      emptyAs: (it.wikiName.trim() && market?.(it.wikiName.trim())?.price) || 0,
       check: nonNegative,
       priceOf: it.wikiName ? it.wikiName.toLowerCase() : undefined
     })
@@ -433,7 +444,8 @@ export function evaluateFarm(farm: Farm): FarmEvaluation {
 
   const { values, errors } = evaluateCells(cells, {
     taxRate: GE_TAX.rate,
-    taxExemptBelow: GE_TAX.exemptBelow
+    taxExemptBelow: GE_TAX.exemptBelow,
+    externalPrice: (name) => market?.(name)?.price
   })
   const num = (k: string) => {
     const v = values.get(k)
@@ -629,4 +641,50 @@ export function fromRplFarm(text: string): Farm {
   const farm = sanitizeFarm(d.farm, { newId: true })
   farm.origin = 'import'
   return farm
+}
+
+// ---------------- limite de compra ----------------
+
+export interface LimitWarning {
+  itemId: string
+  wikiName: string
+  /** Limite a cada 4 horas. */
+  limit: number
+  /** Quanto o farm consome por hora. */
+  perHour: number
+  /** Quanto o limite permite por hora (limite ÷ 4). */
+  allowedPerHour: number
+}
+
+/** Itens gastos que, comprados no Mercado, passam do limite de compra (a cada 4 h). */
+export function buyLimitWarnings(farm: Farm, ev: FarmEvaluation, market?: MarketLookup): LimitWarning[] {
+  if (!market) return []
+  const mode = farm.rhythm.mode
+  const minutes = ev.values.get(cellKey.minutes)
+  const aph = ev.values.get(cellKey.aph)
+  const perHour = (q: number): number | null => {
+    if (mode === 'hour') return q
+    if (mode === 'action') return typeof aph === 'number' ? q * aph : null
+    return typeof minutes === 'number' && minutes > 0 ? (q * 60) / minutes : null
+  }
+  const out: LimitWarning[] = []
+  for (const it of farm.items) {
+    if (it.direction !== 'in' || !it.wikiName.trim()) continue
+    const info = market(it.wikiName.trim())
+    if (!info?.limit) continue
+    const q = ev.values.get(cellKey.qty(it.id))
+    if (typeof q !== 'number') continue
+    const ph = perHour(q)
+    if (ph === null) continue
+    const allowed = info.limit / 4
+    if (ph > allowed)
+      out.push({
+        itemId: it.id,
+        wikiName: it.wikiName,
+        limit: info.limit,
+        perHour: ph,
+        allowedPerHour: allowed
+      })
+  }
+  return out
 }

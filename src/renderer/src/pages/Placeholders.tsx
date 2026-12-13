@@ -1,21 +1,8 @@
 // Telas que ainda serão construídas. Cada uma diz em que versão chega (IHC: visibilidade do status).
-import { TrendingUp, MessagesSquare } from 'lucide-react'
+import { MessagesSquare } from 'lucide-react'
 import { Card, EmptyState } from '@renderer/components/ui'
 
 const Soon = ({ version }: { version: string }) => <span className="badge gold">Chega na {version}</span>
-
-export function Mercado() {
-  return (
-    <div className="page">
-      <Card>
-        <EmptyState icon={TrendingUp} title="Preços do Mercado Geral" action={<Soon version="v0.4" />}>
-          Acompanhe itens com preço ao vivo, variação, volume e histórico de 90 dias, direto da RuneScape
-          Wiki.
-        </EmptyState>
-      </Card>
-    </div>
-  )
-}
 
 export function Assistente() {
   return (

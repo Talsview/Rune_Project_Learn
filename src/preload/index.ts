@@ -10,6 +10,15 @@ async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
   return res.value
 }
 
+/** Ouve um aviso do processo principal; devolve a função para parar de ouvir. */
+function listen(channel: string, cb: () => void): () => void {
+  const handler = (): void => cb()
+  ipcRenderer.on(channel, handler)
+  return () => {
+    ipcRenderer.removeListener(channel, handler)
+  }
+}
+
 const api: RplApi = {
   info: () => call('app:info'),
   getSettings: () => call('settings:get'),
@@ -34,6 +43,24 @@ const api: RplApi = {
     restore: (id: string) => call('farms:restore', id),
     exportFile: (id: string) => call('farms:export', id),
     importFile: () => call('farms:import')
+  },
+
+  market: {
+    state: () => call('market:state'),
+    refresh: () => call('market:refresh'),
+    addWatch: (name: string, label: string) => call('market:addWatch', name, label),
+    removeWatch: (name: string) => call('market:removeWatch', name),
+    history: (name: string) => call('market:history', name),
+    search: (q: string) => call('market:search', q),
+    onUpdated: (cb: () => void) => listen('market:updated', cb)
+  },
+
+  guides: {
+    status: () => call('guides:status'),
+    sync: () => call('guides:sync'),
+    list: (q?: string) => call('guides:list', q ?? ''),
+    get: (key: string) => call('guides:get', key),
+    onUpdated: (cb: () => void) => listen('guides:updated', cb)
   },
 
   data: {
