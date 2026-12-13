@@ -1,5 +1,6 @@
 // Tipos compartilhados entre o processo principal, o preload e a interface.
 import type { Run, RunFilter, RunInput } from './runs'
+import type { Farm } from './farms'
 
 export type ThemeChoice = 'system' | 'dark' | 'light'
 export type FontSize = 'normal' | 'large'
@@ -41,6 +42,17 @@ export interface RplApi {
     restore(id: string): Promise<void>
     titles(): Promise<string[]>
     exportCsv(): Promise<string | null>
+  }
+
+  farms: {
+    list(): Promise<Farm[]>
+    save(farm: Farm): Promise<Farm>
+    remove(id: string): Promise<void>
+    restore(id: string): Promise<void>
+    /** Salva o farm como arquivo .rplfarm. Devolve o caminho ou null se cancelou. */
+    exportFile(id: string): Promise<string | null>
+    /** Abre um .rplfarm e cria um farm novo com ele. Devolve o farm ou null se cancelou. */
+    importFile(): Promise<Farm | null>
   }
 
   data: {

@@ -17,6 +17,8 @@ Registro das decisões técnicas do RuneProjectLearn. Toda mudança de decisão 
 | 9 | 2026-12-13 | IA também ajuda a **montar e corrigir farms**, respondendo em JSON validado | Ajuda opcional; nada é aplicado sem confirmação do usuário |
 | 10 | 2026-12-13 | SQLite via **`node:sqlite`**, embutido no Electron (Node 24), em vez de `better-sqlite3` | Nada para compilar no Windows; backup nativo com `sqlite.backup()` |
 | 11 | 2026-12-13 | Excluir registro é **reversível** (`deleted_at`) durante a sessão; ao abrir o app, os excluídos são apagados de vez | Permite o botão Desfazer sem pedir confirmação (IHC) |
+| 12 | 2026-12-13 | Farm salvo como **documento JSON** na tabela `farms` (em vez de uma tabela de variáveis) | O farm é editado e salvo como unidade; o mesmo formato serve para o arquivo `.rplfarm` |
+| 13 | 2026-12-13 | Motor de fórmulas em `src/shared/formulas` com **árvore validada** (só números, textos, variáveis, operadores e funções conhecidas) | Segurança: nenhuma fórmula consegue executar código; o mesmo motor roda na interface e no processo principal |
 
 ## Camadas
 
@@ -46,7 +48,7 @@ Rune_Project_Learn/
 │  ├─ main/                processo principal
 │  │  ├─ index.ts          janela, segurança, canais IPC
 │  │  ├─ settings.ts       preferências (JSON) — v0.1
-│  │  ├─ db/               SQLite: index.ts (conexão), migrations.ts, runs.ts (repositório)
+│  │  ├─ db/               SQLite: index.ts (conexão), migrations.ts, runs.ts e farms.ts (repositórios)
 │  │  └─ services/         preços (RuneScape Wiki), IA (provedores), backup — v0.4+
 │  ├─ preload/             ponte segura (window.rpl) e tipos
 │  ├─ renderer/
@@ -58,8 +60,11 @@ Rune_Project_Learn/
 │  │     ├─ components/    design system (ui.tsx, Toast.tsx)
 │  │     ├─ styles/        tokens.css e base.css
 │  │     └─ lib/           estado compartilhado e utilidades
-│  ├─ formulas/            motor de fórmulas (math.js + funções em português) — v0.3
-│  └─ shared/              tipos e regras usados por main, preload e renderer (types.ts, runs.ts + testes)
+│  └─ shared/              tipos e regras usados por main, preload e renderer
+│     ├─ runs.ts           registros
+│     ├─ farms.ts          modelo de farm, cálculo, validação, .rplfarm
+│     ├─ farmTemplates.ts  modelos prontos
+│     └─ formulas/         motor de fórmulas (parser.ts, engine.ts, functions.ts)
 ├─ resources/              ícone usado pela janela
 ├─ build/                  ícone do instalador (.ico)
 ├─ electron.vite.config.ts
@@ -72,9 +77,8 @@ Rune_Project_Learn/
 
 | Tabela | Conteúdo |
 |---|---|
-| `farms` | nome, descrição, prós, contras |
-| `farm_vars` | entradas, itens do Mercado e fórmulas de cada farm (ver [FARMS.md](FARMS.md#modelo-de-dados)) |
-| `runs` | data, início, término, tipo (farm, leveling, missão, drop, troca, outro), título, quantidade, valor, custo, habilidade, XP, anotação, criado/atualizado/excluído em — **v0.2** |
+| `farms` | nome e definição completa em JSON (ver [FARMS.md](FARMS.md#modelo-de-dados)) — **v0.3** |
+| `runs` | data, início, término, tipo (farm, leveling, missão, drop, troca, outro), título, farm (v0.3), quantidade, valor, custo, habilidade, XP, anotação, criado/atualizado/excluído em — **v0.2** |
 | `watchlist` | itens acompanhados no Mercado |
 | `prices` | último preço de cada item, com preço anterior |
 | `price_history` | histórico próprio dos preços consultados |

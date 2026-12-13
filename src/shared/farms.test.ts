@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import { evaluateFarm, fromRplFarm, sanitizeFarm, toRplFarm, validateFarm } from './farms'
+import { FARM_TEMPLATES } from './farmTemplates'
+
+const tpl = (key: string) => FARM_TEMPLATES.find((t) => t.key === key)!.build()
+
+describe('modelos de farm', () => {
+  it('todos calculam sem erros', () => {
+    for (const t of FARM_TEMPLATES) {
+      const ev = evaluateFarm(t.build())
+      expect([...ev.errors.entries()], t.key).toEqual([])
+      expect(validateFarm(t.build()), t.key).toEqual([])
+    }
+  })
+
+  it('Lobos: receita, taxa de 2% e lucro por hora', () => {
+    const r = evaluateFarm(tpl('wolves')).results!
+    expect(r.revenue).toBe(363 * 733 + 363 * 2162)
+    expect(r.tax).toBe(363 * 14 + 363 * 43) // floor(733*0,02)=14 · floor(2162*0,02)=43
+    expect(r.profit).toBe(r.revenue - r.tax)
+    expect(r.profitPerHour).toBeCloseTo((r.profit * 60) / 35)
+  })
+
+  it('Ferro: drop raro entra como valor médio, separado do garantido', () => {
+    const ev = evaluateFarm(tpl('iron'))
+    const r = ev.results!
+    expect(r.drops).toBeCloseTo((1 / 500) * (48_000_000 - 960_000))
+    expect(r.profit).toBeCloseTo(r.guaranteed + r.drops)
+    expect(ev.values.get('minutos')).toBeCloseTo((2106 * 1.2) / 60 + (1053 * 1.5) / 60)
+  })
+
+  it('Pontas: isentas da taxa e com custo dos espíritos', () => {
+    const r = evaluateFarm(tpl('bronze')).results!
+    expect(r.revenue).toBe(638 * 75 * 14)
+    expect(r.tax).toBe(0)
+    expect(r.cost).toBe(250 * 47 + 250 * 29)
+    expect(r.roi).toBeCloseTo(r.profit / r.cost)
+  })
+
+  it('modo por ação converte para hora', () => {
+    const f = tpl('blank')
+    f.rhythm = { mode: 'action', minutes: '', actionsPerHour: '400', recurrence: '' }
+    f.items[0] = { ...f.items[0], qty: '1', price: '1000', sold: false }
+    expect(evaluateFarm(f).results!.profitPerHour).toBe(400_000)
+  })
+
+  it('recorrente calcula o lucro por dia', () => {
+    const f = tpl('blank')
+    f.rhythm = { mode: 'recurring', minutes: '8', actionsPerHour: '', recurrence: '80' }
+    f.items[0] = { ...f.items[0], qty: '10', price: '1000', sold: false }
+    expect(evaluateFarm(f).results!.perDay).toBe(10_000 * 18)
+  })
+})
+
+describe('validação e arquivos', () => {
+  it('recusa nomes repetidos e reservados', () => {
+    const f = tpl('bronze')
+    f.inputs.push({ id: 'x', name: 'estanho', label: '', value: '1' })
+    f.formulas.push({ id: 'y', name: 'lucro', label: '', expr: '1' })
+    const p = validateFarm(f).join(' ')
+    expect(p).toMatch(/repetido/)
+    expect(p).toMatch(/reservado/)
+  })
+  it('exporta e importa .rplfarm com novo id', () => {
+    const f = tpl('wolves')
+    const back = fromRplFarm(toRplFarm(f, '0.3.0'))
+    expect(back.id).not.toBe(f.id)
+    expect(back.name).toBe(f.name)
+    expect(back.origin).toBe('import')
+  })
+  it('recusa arquivo de outro formato', () => {
+    expect(() => fromRplFarm('{"format":"outro"}')).toThrow(/rplfarm/)
+  })
+  it('saneia dados estranhos', () => {
+    const f = sanitizeFarm({ name: 123, rhythm: { mode: 'xpto' }, items: [{ direction: 'in', sold: true }] })
+    expect(f.rhythm.mode).toBe('run')
+    expect(f.items[0].sold).toBe(false)
+  })
+})
