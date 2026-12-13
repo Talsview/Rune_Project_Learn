@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Monitor, Moon, Sun, FolderOpen, ExternalLink } from 'lucide-react'
+import { Monitor, Moon, Sun, FolderOpen, ExternalLink, DatabaseBackup } from 'lucide-react'
 import type { AppInfo, FontSize, ThemeChoice } from '@shared/types'
 import { Button, Card, Segmented } from '@renderer/components/ui'
 import { useSettings } from '@renderer/lib/settings'
@@ -21,6 +21,15 @@ export function Configuracoes() {
     window.rpl
       ?.openDataFolder()
       .catch((e: Error) => toast('Não consegui abrir a pasta: ' + e.message, { type: 'err' }))
+
+  const backup = async () => {
+    try {
+      const path = await window.rpl.data.backup()
+      if (path) toast('Backup salvo em: ' + path, { type: 'ok', timeout: 7000 })
+    } catch (e) {
+      toast('Não foi possível salvar o backup: ' + (e as Error).message, { type: 'err' })
+    }
+  }
 
   return (
     <div className="page" style={{ maxWidth: 820 }}>
@@ -63,6 +72,17 @@ export function Configuracoes() {
       </Card>
 
       <Card title="Dados">
+        <div className="settings-row">
+          <div>
+            <b>Backup</b>
+            <p className="muted small" style={{ margin: 0 }}>
+              Salva uma cópia de todos os seus registros num arquivo .db. Guarde num pendrive ou na nuvem.
+            </p>
+          </div>
+          <Button icon={DatabaseBackup} onClick={backup}>
+            Salvar backup
+          </Button>
+        </div>
         <div className="settings-row">
           <div>
             <b>Pasta de dados</b>

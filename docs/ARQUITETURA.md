@@ -15,6 +15,8 @@ Registro das decisões técnicas do RuneProjectLearn. Toda mudança de decisão 
 | 7 | 2026-12-13 | Farms são **planilhas com fórmulas** criadas pelo usuário (entradas, itens, fórmulas, resultados) | O usuário precisa montar o próprio farm como fazia no Excel. Ver [FARMS.md](FARMS.md) |
 | 8 | 2026-12-13 | Motor de fórmulas **math.js** com funções em português no estilo Excel | Licença Apache-2.0, cálculo seguro, funções extensíveis (HyperFormula descartado pela licença GPL) |
 | 9 | 2026-12-13 | IA também ajuda a **montar e corrigir farms**, respondendo em JSON validado | Ajuda opcional; nada é aplicado sem confirmação do usuário |
+| 10 | 2026-12-13 | SQLite via **`node:sqlite`**, embutido no Electron (Node 24), em vez de `better-sqlite3` | Nada para compilar no Windows; backup nativo com `sqlite.backup()` |
+| 11 | 2026-12-13 | Excluir registro é **reversível** (`deleted_at`) durante a sessão; ao abrir o app, os excluídos são apagados de vez | Permite o botão Desfazer sem pedir confirmação (IHC) |
 
 ## Camadas
 
@@ -44,7 +46,7 @@ Rune_Project_Learn/
 │  ├─ main/                processo principal
 │  │  ├─ index.ts          janela, segurança, canais IPC
 │  │  ├─ settings.ts       preferências (JSON) — v0.1
-│  │  ├─ db/               SQLite: conexão, migrations, repositórios — v0.2
+│  │  ├─ db/               SQLite: index.ts (conexão), migrations.ts, runs.ts (repositório)
 │  │  └─ services/         preços (RuneScape Wiki), IA (provedores), backup — v0.4+
 │  ├─ preload/             ponte segura (window.rpl) e tipos
 │  ├─ renderer/
@@ -57,7 +59,7 @@ Rune_Project_Learn/
 │  │     ├─ styles/        tokens.css e base.css
 │  │     └─ lib/           estado compartilhado e utilidades
 │  ├─ formulas/            motor de fórmulas (math.js + funções em português) — v0.3
-│  └─ shared/              tipos usados por main, preload e renderer
+│  └─ shared/              tipos e regras usados por main, preload e renderer (types.ts, runs.ts + testes)
 ├─ resources/              ícone usado pela janela
 ├─ build/                  ícone do instalador (.ico)
 ├─ electron.vite.config.ts
@@ -72,12 +74,14 @@ Rune_Project_Learn/
 |---|---|
 | `farms` | nome, descrição, prós, contras |
 | `farm_vars` | entradas, itens do Mercado e fórmulas de cada farm (ver [FARMS.md](FARMS.md#modelo-de-dados)) |
-| `runs` | data, início, término, tipo (farm, leveling, missão, drop, troca, outro), farm, quantidade, valor, custo, habilidade, XP, anotação |
+| `runs` | data, início, término, tipo (farm, leveling, missão, drop, troca, outro), título, quantidade, valor, custo, habilidade, XP, anotação, criado/atualizado/excluído em — **v0.2** |
 | `watchlist` | itens acompanhados no Mercado |
 | `prices` | último preço de cada item, com preço anterior |
 | `price_history` | histórico próprio dos preços consultados |
 | `settings` | tema, tamanho da fonte, intervalo de atualização, modelo da IA, boss sazonal |
 | `profile` | nome no jogo, níveis, metas |
+
+O banco fica em `runeprojectlearn.db` na pasta de dados do app. As migrations ficam em `src/main/db/migrations.ts` e a versão aplicada em `PRAGMA user_version`; uma migration publicada nunca é alterada, só se cria uma nova.
 
 A chave da IA **não** fica no banco: é guardada criptografada com `safeStorage` do Electron.
 

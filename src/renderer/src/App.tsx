@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Keyboard } from 'lucide-react'
+import { Keyboard, Plus } from 'lucide-react'
 import { PAGES, pageById, type PageId } from './routes'
 import { BrandMark } from './components/Brand'
 import { Button, Dialog } from './components/ui'
-import { Painel, Mercado, Farms, Registros, Assistente } from './pages/Placeholders'
+import { Mercado, Farms, Assistente } from './pages/Placeholders'
+import { Painel } from './pages/Painel'
+import { Registros } from './pages/Registros'
+import { useRunActions } from './lib/runs'
 import { Configuracoes } from './pages/Configuracoes'
 
 const VIEWS: Record<PageId, () => React.JSX.Element> = {
@@ -20,6 +23,7 @@ const fromHash = (): PageId => pageById(location.hash.slice(1)).id
 export default function App() {
   const [page, setPage] = useState<PageId>(fromHash)
   const [help, setHelp] = useState(false)
+  const { openNew } = useRunActions()
   const mainRef = useRef<HTMLElement>(null)
   const def = pageById(page)
   const View = VIEWS[page]
@@ -50,6 +54,11 @@ export default function App() {
         setHelp(true)
         return
       }
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        if (!document.querySelector('dialog[open]')) openNew()
+        return
+      }
       if (e.ctrlKey && !e.altKey && !e.shiftKey) {
         const p = PAGES.find((x) => x.shortcut === e.key)
         if (p) {
@@ -60,7 +69,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [go])
+  }, [go, openNew])
 
   return (
     <>
@@ -106,7 +115,11 @@ export default function App() {
               <h1>{def.label}</h1>
               <p className="sub">{def.subtitle}</p>
             </div>
-            <div className="top-actions" />
+            <div className="top-actions">
+              <Button variant="primary" icon={Plus} onClick={() => openNew()} title="Nova atividade (Ctrl+N)">
+                Nova atividade
+              </Button>
+            </div>
           </header>
           <main id="conteudo" ref={mainRef} tabIndex={-1}>
             <View />
@@ -134,6 +147,12 @@ export default function App() {
                 </td>
               </tr>
             ))}
+            <tr>
+              <td>Nova atividade</td>
+              <td>
+                <kbd>Ctrl</kbd> + <kbd>N</kbd>
+              </td>
+            </tr>
             <tr>
               <td>Mostrar esta ajuda</td>
               <td>
