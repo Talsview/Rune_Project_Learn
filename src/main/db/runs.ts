@@ -17,6 +17,7 @@ interface Row {
   end_time: string | null
   kind: Run['kind']
   title: string
+  farm_id: string | null
   qty: number | null
   value: number
   cost: number
@@ -34,6 +35,7 @@ const toRun = (r: Row): Run => ({
   end: r.end_time,
   kind: r.kind,
   title: r.title,
+  farmId: r.farm_id,
   qty: r.qty,
   value: r.value,
   cost: r.cost,
@@ -59,6 +61,7 @@ function normalize(input: RunInput): RunInput {
     end: emptyToNull(input?.end),
     kind: input?.kind,
     title: String(input?.title ?? '').trim(),
+    farmId: typeof input?.farmId === 'string' && input.farmId ? input.farmId.slice(0, 64) : null,
     qty: intOrNull(input?.qty),
     value: Math.round(Number(input?.value) || 0),
     cost: Math.round(Number(input?.cost) || 0),
@@ -78,6 +81,10 @@ export function listRuns(filter: RunFilter = {}): Run[] {
   if (filter.kind && RUN_KINDS.includes(filter.kind)) {
     where.push('kind = ?')
     params.push(filter.kind)
+  }
+  if (filter.farmId) {
+    where.push('farm_id = ?')
+    params.push(filter.farmId)
   }
   if (filter.from) {
     where.push('date >= ?')
@@ -114,10 +121,26 @@ export function createRun(input: RunInput): Run {
   const now = new Date().toISOString()
   getDb()
     .prepare(
-      `INSERT INTO runs (id, date, start_time, end_time, kind, title, qty, value, cost, skill, xp, note, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO runs (id, date, start_time, end_time, kind, title, farm_id, qty, value, cost, skill, xp, note, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(id, r.date, r.start, r.end, r.kind, r.title, r.qty, r.value, r.cost, r.skill, r.xp, r.note, now, now)
+    .run(
+      id,
+      r.date,
+      r.start,
+      r.end,
+      r.kind,
+      r.title,
+      r.farmId,
+      r.qty,
+      r.value,
+      r.cost,
+      r.skill,
+      r.xp,
+      r.note,
+      now,
+      now
+    )
   return getRun(id)
 }
 

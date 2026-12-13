@@ -7,6 +7,7 @@ const base: RunInput = {
   end: '21:35',
   kind: 'farm',
   title: 'Farm de Lobos',
+  farmId: null,
   qty: 363,
   value: 1_000_000,
   cost: 200_000,

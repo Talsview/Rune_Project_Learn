@@ -33,5 +33,22 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX idx_runs_date ON runs(date);
       CREATE INDEX idx_runs_kind ON runs(kind);
     `
+  },
+  {
+    version: 2,
+    name: 'farms e ligação dos registros com farms',
+    sql: `
+      CREATE TABLE farms (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        data        TEXT NOT NULL,                 -- definição completa do farm (JSON)
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL,
+        deleted_at  TEXT
+      );
+      CREATE INDEX idx_farms_name ON farms(name);
+      ALTER TABLE runs ADD COLUMN farm_id TEXT;
+      CREATE INDEX idx_runs_farm ON runs(farm_id);
+    `
   }
 ]

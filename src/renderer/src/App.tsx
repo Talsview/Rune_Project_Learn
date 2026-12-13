@@ -3,7 +3,8 @@ import { Keyboard, Plus } from 'lucide-react'
 import { PAGES, pageById, type PageId } from './routes'
 import { BrandMark } from './components/Brand'
 import { Button, Dialog } from './components/ui'
-import { Mercado, Farms, Assistente } from './pages/Placeholders'
+import { Mercado, Assistente } from './pages/Placeholders'
+import { Farms } from './pages/Farms'
 import { Painel } from './pages/Painel'
 import { Registros } from './pages/Registros'
 import { useRunActions } from './lib/runs'
@@ -147,6 +148,12 @@ export default function App() {
                 </td>
               </tr>
             ))}
+            <tr>
+              <td>Salvar o farm aberto</td>
+              <td>
+                <kbd>Ctrl</kbd> + <kbd>S</kbd>
+              </td>
+            </tr>
             <tr>
               <td>Nova atividade</td>
               <td>

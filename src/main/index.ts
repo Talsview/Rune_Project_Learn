@@ -1,13 +1,15 @@
 // Processo principal: cria a janela e responde aos pedidos da interface.
 import { app, BrowserWindow, ipcMain, shell, Menu, dialog } from 'electron'
 import { join } from 'node:path'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { backup } from 'node:sqlite'
 import icon from '../../resources/icon.png?asset'
 import { loadSettings, saveSettings } from './settings'
 import { openDb, closeDb, getDb, dbPath } from './db'
 import { listRuns, createRun, updateRun, removeRun, restoreRun, runTitles, runsCsv } from './db/runs'
 import type { RunFilter, RunInput } from '../shared/runs'
+import { listFarms, getFarm, saveFarm, removeFarm, restoreFarm } from './db/farms'
+import { fromRplFarm, toRplFarm } from '../shared/farms'
 import type { IpcResult } from '../shared/types'
 
 let win: BrowserWindow | null = null
@@ -112,6 +114,35 @@ function registerIpc(): void {
     if (r.canceled || !r.filePath) return null
     writeFileSync(r.filePath, runsCsv(), 'utf8')
     return r.filePath
+  })
+
+  // farms
+  handle('farms:list', () => listFarms())
+  handle('farms:save', (farm: unknown) => saveFarm(farm))
+  handle('farms:remove', (id: unknown) => removeFarm(String(id)))
+  handle('farms:restore', (id: unknown) => restoreFarm(String(id)))
+  handle('farms:export', async (id: unknown) => {
+    const farm = getFarm(String(id))
+    const safe = farm.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'farm'
+    const r = await dialog.showSaveDialog(win!, {
+      title: 'Exportar farm',
+      defaultPath: `${safe}.rplfarm`,
+      filters: [{ name: 'Farm do RuneProjectLearn', extensions: ['rplfarm'] }]
+    })
+    if (r.canceled || !r.filePath) return null
+    writeFileSync(r.filePath, toRplFarm(farm, app.getVersion()), 'utf8')
+    return r.filePath
+  })
+  handle('farms:import', async () => {
+    const r = await dialog.showOpenDialog(win!, {
+      title: 'Importar farm',
+      properties: ['openFile'],
+      filters: [{ name: 'Farm do RuneProjectLearn', extensions: ['rplfarm', 'json'] }]
+    })
+    if (r.canceled || !r.filePaths[0]) return null
+    const text = readFileSync(r.filePaths[0], 'utf8')
+    if (text.length > 2_000_000) throw new Error('Arquivo grande demais para ser um farm.')
+    return saveFarm(fromRplFarm(text))
   })
 
   // backup do banco (cópia consistente, mesmo com o app aberto)
