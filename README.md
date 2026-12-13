@@ -31,7 +31,7 @@ npm run dev        # abre o app com recarga automática
 | Mercado | Itens acompanhados com preço, variação, volume e histórico de 90 dias (fonte: RuneScape Wiki) |
 | Farms | Cada jogador cria o próprio farm como numa planilha: entradas, itens com preço ao vivo e fórmulas simples ou avançadas no estilo Excel |
 | Registros | Diário de farms, leveling, missões, drops e trocas |
-| Assistente | Ajuda a montar e corrigir farms e responde sobre leveling e dinheiro (DeepSeek, com a chave de cada usuário) |
+| Assistente | Ajuda a montar e corrigir farms e responde sobre leveling e dinheiro (IA gratuita do OpenRouter, com a chave de cada usuário) e recomenda métodos pelos seus níveis mesmo sem IA |
 
 ## Tecnologias
 

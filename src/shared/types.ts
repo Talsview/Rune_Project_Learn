@@ -4,6 +4,18 @@ import type { Farm } from './farms'
 import type { GuideStatus, GuideSummary, MarketState, PricePoint } from './market'
 import type { GuideRow } from './mmg'
 import { DEFAULT_BOSS, type BossConfig } from './boss'
+import {
+  DEFAULT_ASSISTANT,
+  DEFAULT_PROFILE,
+  type AiModel,
+  type AssistantSettings,
+  type ChatReply,
+  type ChatRequest,
+  type KeyInfo,
+  type KeyStatus,
+  type PlayerProfile,
+  type Recommendation
+} from './assistant'
 
 export type ThemeChoice = 'system' | 'dark' | 'light'
 export type FontSize = 'normal' | 'large'
@@ -18,13 +30,19 @@ export interface Settings {
   priceRefreshMin: RefreshMinutes
   /** Boss sazonal do evento. */
   boss: BossConfig
+  /** Assistente (provedor, modelo, privacidade). */
+  assistant: AssistantSettings
+  /** Perfil do jogador: membro e níveis (usado nas recomendações e pela IA). */
+  profile: PlayerProfile
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   fontSize: 'normal',
   priceRefreshMin: 10,
-  boss: DEFAULT_BOSS
+  boss: DEFAULT_BOSS,
+  assistant: DEFAULT_ASSISTANT,
+  profile: DEFAULT_PROFILE
 }
 
 export interface AppInfo {
@@ -84,6 +102,24 @@ export interface RplApi {
     list(q?: string): Promise<GuideSummary[]>
     get(key: string): Promise<GuideRow>
     onUpdated(cb: () => void): () => void
+  }
+
+  assistant: {
+    keyStatus(): Promise<KeyStatus>
+    /** Confere a chave no OpenRouter e, se válida, guarda criptografada. */
+    saveKey(key: string): Promise<KeyInfo>
+    clearKey(): Promise<KeyStatus>
+    /** Uso do plano grátis hoje (null se não há chave). */
+    keyInfo(): Promise<KeyInfo | null>
+    models(force?: boolean): Promise<AiModel[]>
+    chat(req: ChatRequest): Promise<ChatReply>
+    cancel(id: string): Promise<void>
+    recommend(opts: { query?: string; onlyEligible?: boolean }): Promise<Recommendation[]>
+    saveExample(question: string, farmJson: string, model: string): Promise<number>
+    examplesCount(): Promise<number>
+    /** Exporta os exemplos aprovados como .jsonl. Devolve o caminho ou null se cancelou. */
+    exportExamples(): Promise<string | null>
+    clearExamples(): Promise<number>
   }
 
   data: {

@@ -55,6 +55,17 @@ import { GuideBrowser } from '@renderer/components/GuideBrowser'
 // O rascunho sobrevive à troca de tela durante a sessão (IHC: não perder trabalho).
 let sessionDraft: { farm: Farm; saved: string } | null = null
 
+/**
+ * Abre um farm no editor a partir de outra tela (ex.: Assistente). `saved` indica se ele já está salvo.
+ * Devolve false se há alterações não salvas no editor (para não perder trabalho).
+ */
+export function openFarmDraft(farm: Farm, saved: boolean): boolean {
+  if (sessionDraft && JSON.stringify(sessionDraft.farm) !== sessionDraft.saved) return false
+  sessionDraft = { farm: structuredClone(farm), saved: saved ? JSON.stringify(farm) : '' }
+  location.hash = 'farms'
+  return true
+}
+
 const RHYTHM_HINT: Record<RhythmMode, string> = {
   run: 'Quantidades de uma run (uma viagem, um inventário, uma ida ao baú). O app converte para hora.',
   hour: 'Quantidades de uma hora de jogo, como nos guias da RuneScape Wiki.',

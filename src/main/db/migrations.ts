@@ -98,5 +98,18 @@ export const MIGRATIONS: Migration[] = [
         error       TEXT
       );
     `
+  },
+  {
+    version: 4,
+    name: 'exemplos aprovados do assistente',
+    sql: `
+      CREATE TABLE ai_examples (
+        id          TEXT PRIMARY KEY,
+        question    TEXT NOT NULL,                 -- pedido do usuário
+        answer      TEXT NOT NULL,                 -- farm aprovado (JSON, formato rplfarm sem ids)
+        model       TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL
+      );
+    `
   }
 ]
