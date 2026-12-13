@@ -1,7 +1,8 @@
 // Cópia local dos guias de dinheiro da RuneScape Wiki (funciona sem internet depois da 1ª sincronização).
 import { getDb } from './index'
 import type { GuideSummary } from '../../shared/market'
-import type { GuideRow, MmgJson } from '../../shared/mmg'
+import { plainText, type GuideRow, type MmgJson } from '../../shared/mmg'
+import { parseSkillReqs, type GuideCandidate } from '../../shared/assistant'
 import type { RawGuide } from '../services/wiki'
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
@@ -91,4 +92,37 @@ export function getGuide(key: string): GuideRow {
     value: r.value,
     json: JSON.parse(r.json) as MmgJson
   }
+}
+
+/** Todos os guias no formato do assistente (requisitos de habilidade já lidos). */
+export function guideCandidates(): GuideCandidate[] {
+  const rows = getDb()
+    .prepare(
+      'SELECT key, version, activity, category, intensity, members, recurring, value, json FROM wiki_guides'
+    )
+    .all() as unknown as (Row & { json: string })[]
+  return rows.map((r) => {
+    let j: MmgJson = {}
+    try {
+      j = JSON.parse(r.json) as MmgJson
+    } catch {
+      /* guia sem json válido: fica sem requisitos */
+    }
+    const other = [plainText(j.quest), plainText(j.item), plainText(j.other)]
+      .filter((x) => x && !/^none$/i.test(x))
+      .join(' · ')
+      .replace(/\n/g, ' · ')
+    return {
+      key: r.key,
+      activity: r.activity,
+      version: r.version,
+      category: r.category,
+      intensity: r.intensity,
+      members: !!r.members,
+      recurring: !!r.recurring,
+      value: r.value,
+      reqs: parseSkillReqs(j.skill),
+      otherReqs: other
+    }
+  })
 }

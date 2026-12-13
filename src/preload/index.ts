@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcResult, RplApi, Settings } from '../shared/types'
 import type { RunFilter, RunInput } from '../shared/runs'
 import type { Farm } from '../shared/farms'
+import type { ChatRequest } from '../shared/assistant'
 
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
   const res = (await ipcRenderer.invoke(channel, ...args)) as IpcResult<T>
@@ -61,6 +62,22 @@ const api: RplApi = {
     list: (q?: string) => call('guides:list', q ?? ''),
     get: (key: string) => call('guides:get', key),
     onUpdated: (cb: () => void) => listen('guides:updated', cb)
+  },
+
+  assistant: {
+    keyStatus: () => call('ai:keyStatus'),
+    saveKey: (key: string) => call('ai:saveKey', key),
+    clearKey: () => call('ai:clearKey'),
+    keyInfo: () => call('ai:keyInfo'),
+    models: (force?: boolean) => call('ai:models', !!force),
+    chat: (req: ChatRequest) => call('ai:chat', req),
+    cancel: (id: string) => call('ai:cancel', id),
+    recommend: (opts: { query?: string; onlyEligible?: boolean }) => call('ai:recommend', opts),
+    saveExample: (question: string, farmJson: string, model: string) =>
+      call('ai:saveExample', question, farmJson, model),
+    examplesCount: () => call('ai:examplesCount'),
+    exportExamples: () => call('ai:exportExamples'),
+    clearExamples: () => call('ai:clearExamples')
   },
 
   data: {

@@ -1,7 +1,7 @@
 {
   "name": "rune-project-learn",
   "productName": "RuneProjectLearn",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Painel desktop para RuneScape 3: farms com fórmulas, Mercado Geral, registros e assistente",
   "main": "./out/main/index.js",
   "author": "Talsview",
