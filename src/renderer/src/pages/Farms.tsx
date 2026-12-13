@@ -12,7 +12,8 @@ import {
   Trash2,
   X,
   AlertTriangle,
-  LayoutTemplate
+  LayoutTemplate,
+  Clock
 } from 'lucide-react'
 import {
   CATEGORY_LABELS,
@@ -24,13 +25,17 @@ import {
   RHYTHM_LABELS,
   RHYTHM_MODES,
   blankItem,
+  buyLimitWarnings,
   cellKey,
+  priceSource,
   evaluateFarm,
   newId,
   validateFarm,
   type Farm,
   type FarmItem,
   type FarmEvaluation,
+  type LimitWarning,
+  type MarketLookup,
   type RhythmMode
 } from '@shared/farms'
 import { FARM_TEMPLATES } from '@shared/farmTemplates'
@@ -41,6 +46,9 @@ import { useToast } from '@renderer/components/Toast'
 import { notifyFarmsChanged, useFarms } from '@renderer/lib/farms'
 import { useRunActions } from '@renderer/lib/runs'
 import { full, gp } from '@renderer/lib/format'
+import { useMarket } from '@renderer/lib/market'
+import { WikiItemInput } from '@renderer/components/MarketParts'
+import { GuideBrowser } from '@renderer/components/GuideBrowser'
 
 // O rascunho sobrevive à troca de tela durante a sessão (IHC: não perder trabalho).
 let sessionDraft: { farm: Farm; saved: string } | null = null
@@ -56,6 +64,8 @@ export function Farms() {
   const toast = useToast()
   const { openNew } = useRunActions()
   const { farms, loading } = useFarms()
+  const { lookup } = useMarket()
+  const [guideOpen, setGuideOpen] = useState(false)
   const [draft, setDraft] = useState<Farm | null>(sessionDraft?.farm ?? null)
   const [saved, setSaved] = useState<string>(sessionDraft?.saved ?? '')
   const [pending, setPending] = useState<(() => void) | null>(null)
@@ -70,8 +80,8 @@ export function Farms() {
     sessionDraft = draft ? { farm: draft, saved } : null
   }, [draft, saved])
 
-  const evaluation = useMemo(() => (draft ? evaluateFarm(draft) : null), [draft])
-  const listEval = useMemo(() => new Map(farms.map((f) => [f.id, evaluateFarm(f)])), [farms])
+  const evaluation = useMemo(() => (draft ? evaluateFarm(draft, lookup) : null), [draft, lookup])
+  const listEval = useMemo(() => new Map(farms.map((f) => [f.id, evaluateFarm(f, lookup)])), [farms, lookup])
 
   const open = useCallback((farm: Farm, asSaved: boolean) => {
     setDraft(structuredClone(farm))
@@ -95,7 +105,7 @@ export function Farms() {
       setDraft(out)
       setSaved(JSON.stringify(out))
       notifyFarmsChanged()
-      const errs = evaluateFarm(out).errorCount
+      const errs = evaluateFarm(out, lookup).errorCount
       toast(
         errs ? `Farm salvo, mas ${errs} ${errs === 1 ? 'campo tem' : 'campos têm'} erro.` : 'Farm salvo.',
         { type: errs ? 'info' : 'ok' }
@@ -105,7 +115,7 @@ export function Farms() {
       toast('Não foi possível salvar: ' + (e as Error).message, { type: 'err' })
       return false
     }
-  }, [draft, toast])
+  }, [draft, toast, lookup])
 
   // Ctrl+S salva
   useEffect(() => {
@@ -253,6 +263,7 @@ export function Farms() {
               farm={draft}
               setFarm={setDraft}
               ev={evaluation!}
+              market={lookup}
               dirty={dirty}
               isSaved={isSaved}
               problems={problems}
@@ -292,6 +303,18 @@ export function Farms() {
               <span className="muted small">{t.summary}</span>
             </button>
           ))}
+          <button
+            className="template-card"
+            onClick={() => {
+              setPickTemplate(false)
+              setGuideOpen(true)
+            }}
+          >
+            <b>Guia da RuneScape Wiki</b>
+            <span className="muted small">
+              Escolha um dos ~900 métodos da wiki e personalize com suas fórmulas.
+            </span>
+          </button>
           <button className="template-card" onClick={importFile}>
             <b>Importar arquivo</b>
             <span className="muted small">Abrir um farm .rplfarm que alguém compartilhou com você.</span>
@@ -346,6 +369,8 @@ export function Farms() {
         </p>
       </Dialog>
 
+      <GuideBrowser open={guideOpen} onClose={() => setGuideOpen(false)} onPick={(f) => open(f, false)} />
+
       <FunctionHelp open={help} onClose={() => setHelp(false)} variables={draft ? variablesOf(draft) : []} />
     </div>
   )
@@ -398,6 +423,7 @@ interface EditorProps {
   farm: Farm
   setFarm: React.Dispatch<React.SetStateAction<Farm | null>>
   ev: FarmEvaluation
+  market: MarketLookup
   dirty: boolean
   isSaved: boolean
   problems: string[]
@@ -414,6 +440,7 @@ function FarmEditor({
   farm,
   setFarm,
   ev,
+  market,
   dirty,
   isSaved,
   problems,
@@ -433,6 +460,7 @@ function FarmEditor({
   const r = ev.results
   const period = PERIOD_LABELS[farm.rhythm.mode]
   const savedClean = isSaved && !dirty
+  const limits = buyLimitWarnings(farm, ev, market)
 
   const updateList = <K extends 'inputs' | 'items' | 'xp' | 'formulas'>(
     key: K,
@@ -503,10 +531,12 @@ function FarmEditor({
                 <span>Lucro {period}</span>
                 <b className={r.profit < 0 ? 'down' : ''}>{full(r.profit)}</b>
               </div>
-              <div className="res hl">
-                <span>Lucro por hora</span>
-                <b className={r.profitPerHour < 0 ? 'down' : ''}>{gp(r.profitPerHour)}</b>
-              </div>
+              {farm.rhythm.mode !== 'hour' && (
+                <div className="res hl">
+                  <span>Lucro por hora</span>
+                  <b className={r.profitPerHour < 0 ? 'down' : ''}>{gp(r.profitPerHour)}</b>
+                </div>
+              )}
               <div className="res">
                 <span>Receita − taxa − custo</span>
                 <b className="small-num">
@@ -803,6 +833,8 @@ function FarmEditor({
                     update={(p) => updateList('items', it.id, p)}
                     remove={() => removeFrom('items', it.id)}
                     nameError={nameError(it.name) || undefined}
+                    market={market}
+                    limit={limits.find((w) => w.itemId === it.id)}
                   />
                 ))}
               </div>
@@ -955,25 +987,40 @@ function ItemRow({
   ev,
   update,
   remove,
-  nameError
+  nameError,
+  market,
+  limit
 }: {
   it: FarmItem
   ev: FarmEvaluation
   update: (p: Partial<FarmItem>) => void
   remove: () => void
   nameError?: string
+  market: MarketLookup
+  limit?: LimitWarning
 }) {
   const q = ev.values.get(cellKey.qty(it.id))
   const p = ev.values.get(cellKey.price(it.id))
   const c = it.chance.trim() ? ev.values.get(cellKey.chance(it.id)) : 1
   const sub = typeof q === 'number' && typeof p === 'number' && typeof c === 'number' ? q * p * c : null
+  const src = priceSource(it, market)
+  const mkt = it.wikiName.trim() ? market(it.wikiName.trim()) : undefined
   return (
     <div className="item-row">
       <div className="line l-item-a">
-        <Field label="Item (nome na wiki, em inglês)" hint="Usado pelo Mercado e por PRECO().">
-          <input
+        <Field
+          label="Item (nome na wiki, em inglês)"
+          hint={
+            !it.wikiName.trim()
+              ? 'Sugestões da RuneScape Wiki enquanto digita.'
+              : mkt
+                ? `Mercado: ${full(mkt.price)} gp${mkt.limit ? ` · limite ${full(mkt.limit)}/4 h` : ''}`
+                : 'Sem preço no Mercado (nome igual ao da wiki?).'
+          }
+        >
+          <WikiItemInput
             value={it.wikiName}
-            onChange={(e) => update({ wikiName: e.target.value })}
+            onChange={(wikiName) => update({ wikiName })}
             placeholder="Iron bar"
           />
         </Field>
@@ -993,7 +1040,7 @@ function ItemRow({
             className="mono"
             value={it.name}
             onChange={(e) => update({ name: e.target.value.toLowerCase() })}
-            placeholder="barras"
+            placeholder={it.direction === 'out' ? 'barras' : 'espiritos'}
           />
         </Field>
         <Button
@@ -1021,7 +1068,8 @@ function ItemRow({
           onChange={(price) => update({ price })}
           result={p}
           error={ev.errors.get(cellKey.price(it.id))}
-          placeholder="0"
+          placeholder={mkt ? `Mercado: ${full(mkt.price)}` : 'digite o preço'}
+          note={src === 'market' ? 'Mercado' : src === 'none' ? 'sem preço' : undefined}
         />
         <ExprInput
           label="Chance"
@@ -1044,6 +1092,20 @@ function ItemRow({
           <b className="num">{sub === null ? '—' : full(sub)}</b>
         </div>
       </div>
+      {limit && (
+        <p className="limit-warn" role="note">
+          <Clock size={16} aria-hidden="true" />
+          Limite de compra: {full(limit.limit)} a cada 4 h (≈ {full(limit.allowedPerHour)}/h). Este farm usa ≈{' '}
+          {full(limit.perHour)}/h, então o estoque comprado acaba em ≈{' '}
+          {duration((limit.limit / limit.perHour) * 60)}. Mantenha reserva ou reduza o ritmo.
+        </p>
+      )}
     </div>
   )
+}
+
+function duration(min: number): string {
+  const m = Math.max(1, Math.round(min))
+  const h = Math.floor(m / 60)
+  return h ? `${h}h ${String(m % 60).padStart(2, '0')}min` : `${m} min`
 }

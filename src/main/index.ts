@@ -10,6 +10,10 @@ import { listRuns, createRun, updateRun, removeRun, restoreRun, runTitles, runsC
 import type { RunFilter, RunInput } from '../shared/runs'
 import { listFarms, getFarm, saveFarm, removeFarm, restoreFarm } from './db/farms'
 import { fromRplFarm, toRplFarm } from '../shared/farms'
+import * as market from './market'
+import { addWatch, removeWatch } from './db/market'
+import { listGuides, getGuide } from './db/guides'
+import { searchItems } from './services/wiki'
 import type { IpcResult } from '../shared/types'
 
 let win: BrowserWindow | null = null
@@ -118,7 +122,11 @@ function registerIpc(): void {
 
   // farms
   handle('farms:list', () => listFarms())
-  handle('farms:save', (farm: unknown) => saveFarm(farm))
+  handle('farms:save', (farm: unknown) => {
+    const saved = saveFarm(farm)
+    void market.refreshPrices() // itens novos do farm passam a ser acompanhados
+    return saved
+  })
   handle('farms:remove', (id: unknown) => removeFarm(String(id)))
   handle('farms:restore', (id: unknown) => restoreFarm(String(id)))
   handle('farms:export', async (id: unknown) => {
@@ -144,6 +152,26 @@ function registerIpc(): void {
     if (text.length > 2_000_000) throw new Error('Arquivo grande demais para ser um farm.')
     return saveFarm(fromRplFarm(text))
   })
+
+  // mercado
+  handle('market:state', () => market.marketState())
+  handle('market:refresh', () => market.refreshPrices())
+  handle('market:addWatch', async (name: unknown, label: unknown) => {
+    addWatch(String(name ?? ''), String(label ?? ''))
+    return market.refreshPrices()
+  })
+  handle('market:removeWatch', (name: unknown) => {
+    removeWatch(String(name ?? ''))
+    return market.marketState()
+  })
+  handle('market:history', (name: unknown) => market.priceHistory(String(name ?? '')))
+  handle('market:search', (q: unknown) => searchItems(String(q ?? '')))
+
+  // guias da wiki
+  handle('guides:status', () => market.guidesStatus())
+  handle('guides:sync', () => market.syncGuides())
+  handle('guides:list', (q: unknown) => listGuides(String(q ?? '')))
+  handle('guides:get', (key: unknown) => getGuide(String(key ?? '')))
 
   // backup do banco (cópia consistente, mesmo com o app aberto)
   handle('data:backup', async () => {
@@ -187,8 +215,15 @@ if (!app.requestSingleInstanceLock()) {
     }
     registerIpc()
     createWindow()
+    market.startScheduler(
+      () => loadSettings().priceRefreshMin,
+      (channel) => win?.webContents.send(channel)
+    )
   })
 
   app.on('window-all-closed', () => app.quit())
-  app.on('will-quit', () => closeDb())
+  app.on('will-quit', () => {
+    market.stopScheduler()
+    closeDb()
+  })
 }

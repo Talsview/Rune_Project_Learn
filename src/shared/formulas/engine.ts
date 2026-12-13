@@ -28,6 +28,8 @@ export interface Cell {
 export interface EvalOptions {
   taxRate: number
   taxExemptBelow: number
+  /** Preço de itens que não estão no farm (ex.: Mercado), para PRECO("..."). */
+  externalPrice?: (name: string) => number | undefined
 }
 
 export interface EvalResult {
@@ -121,7 +123,8 @@ export function evaluateCells(cells: Cell[], opts: EvalOptions): EvalResult {
     price: (name) => {
       const k = priceKeyByItem.get(name.toLowerCase())
       const v = k ? values.get(k) : undefined
-      return typeof v === 'number' ? v : undefined
+      if (typeof v === 'number') return v
+      return opts.externalPrice?.(name)
     }
   }
   const fns = buildFunctions(ctx)

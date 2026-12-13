@@ -25,7 +25,8 @@ export function ExprInput({
   placeholder,
   hideLabel,
   showResult = true,
-  width
+  width,
+  note
 }: {
   label: string
   value: string
@@ -36,6 +37,8 @@ export function ExprInput({
   hideLabel?: boolean
   showResult?: boolean
   width?: number | string
+  /** Texto curto depois do resultado (ex.: "Mercado"). */
+  note?: string
 }) {
   const id = useId()
   const plain = /^\s*-?\d+(?:[.,]\d+)?\s*$/.test(value) // número puro: não precisa repetir o resultado
@@ -57,7 +60,11 @@ export function ExprInput({
         aria-describedby={id + '-out'}
       />
       <span id={id + '-out'} className={error ? 'expr-err' : 'expr-val'} role={error ? 'alert' : undefined}>
-        {error ? error : showResult && !plain && result !== undefined ? '= ' + fmtValue(result) : ' '}
+        {error
+          ? error
+          : showResult && !plain && result !== undefined
+            ? '= ' + fmtValue(result) + (note ? ` · ${note}` : '')
+            : note || '\u00a0'}
       </span>
     </div>
   )

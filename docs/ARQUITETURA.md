@@ -19,6 +19,9 @@ Registro das decisões técnicas do RuneProjectLearn. Toda mudança de decisão 
 | 11 | 2026-12-13 | Excluir registro é **reversível** (`deleted_at`) durante a sessão; ao abrir o app, os excluídos são apagados de vez | Permite o botão Desfazer sem pedir confirmação (IHC) |
 | 12 | 2026-12-13 | Farm salvo como **documento JSON** na tabela `farms` (em vez de uma tabela de variáveis) | O farm é editado e salvo como unidade; o mesmo formato serve para o arquivo `.rplfarm` |
 | 13 | 2026-12-13 | Motor de fórmulas em `src/shared/formulas` com **árvore validada** (só números, textos, variáveis, operadores e funções conhecidas) | Segurança: nenhuma fórmula consegue executar código; o mesmo motor roda na interface e no processo principal |
+| 14 | 2026-12-13 | Dados de mercado e guias vêm só da **RuneScape Wiki**, buscados pelo processo principal e **guardados no SQLite** | O app funciona sem internet com os últimos dados; a interface nunca acessa a rede |
+| 15 | 2026-12-13 | Taxa do Mercado igual à da wiki: `preço − floor(preço ÷ 50)` para itens acima de 49 gp, sem teto | Os números do app batem com os guias da wiki (Module:Mmgtable) |
+| 16 | 2026-12-13 | Conteúdo da wiki usado com **atribuição** (“Fonte: RuneScape Wiki” + link) e sem uso comercial | Licença Creative Commons da wiki (Weird Gloop indica CC BY-NC-SA 3.0) |
 
 ## Camadas
 
@@ -48,8 +51,9 @@ Rune_Project_Learn/
 │  ├─ main/                processo principal
 │  │  ├─ index.ts          janela, segurança, canais IPC
 │  │  ├─ settings.ts       preferências (JSON) — v0.1
-│  │  ├─ db/               SQLite: index.ts (conexão), migrations.ts, runs.ts e farms.ts (repositórios)
-│  │  └─ services/         preços (RuneScape Wiki), IA (provedores), backup — v0.4+
+│  │  ├─ db/               SQLite: index.ts, migrations.ts e repositórios runs.ts, farms.ts, market.ts, guides.ts
+│  │  ├─ services/         http.ts (rede com User-Agent) e wiki.ts (preços, histórico, limites, busca, guias)
+│  │  └─ market.ts         atualização automática, trava de concorrência e avisos para a interface
 │  ├─ preload/             ponte segura (window.rpl) e tipos
 │  ├─ renderer/
 │  │  ├─ index.html        CSP da interface
@@ -64,6 +68,8 @@ Rune_Project_Learn/
 │     ├─ runs.ts           registros
 │     ├─ farms.ts          modelo de farm, cálculo, validação, .rplfarm
 │     ├─ farmTemplates.ts  modelos prontos
+│     ├─ market.ts         tipos do Mercado e dos guias
+│     ├─ mmg.ts            conversão de guia da wiki em farm
 │     └─ formulas/         motor de fórmulas (parser.ts, engine.ts, functions.ts)
 ├─ resources/              ícone usado pela janela
 ├─ build/                  ícone do instalador (.ico)
@@ -79,9 +85,12 @@ Rune_Project_Learn/
 |---|---|
 | `farms` | nome e definição completa em JSON (ver [FARMS.md](FARMS.md#modelo-de-dados)) — **v0.3** |
 | `runs` | data, início, término, tipo (farm, leveling, missão, drop, troca, outro), título, farm (v0.3), quantidade, valor, custo, habilidade, XP, anotação, criado/atualizado/excluído em — **v0.2** |
-| `watchlist` | itens acompanhados no Mercado |
-| `prices` | último preço de cada item, com preço anterior |
-| `price_history` | histórico próprio dos preços consultados |
+| `watchlist` | itens acompanhados no Mercado (nome da wiki + nome em português) — **v0.4** |
+| `prices` | último preço de cada item, volume, data na wiki, data da busca e preço anterior — **v0.4** |
+| `price_history` | histórico (90 dias da wiki + cada atualização) — **v0.4** |
+| `ge_limits` | limite de compra a cada 4 h — **v0.4** |
+| `wiki_guides` | cópia local dos guias de dinheiro (JSON da wiki) — **v0.4** |
+| `sync_state` | última atualização e último erro de cada fonte — **v0.4** |
 | `settings` | tema, tamanho da fonte, intervalo de atualização, modelo da IA, boss sazonal |
 | `profile` | nome no jogo, níveis, metas |
 
@@ -93,11 +102,13 @@ A chave da IA **não** fica no banco: é guardada criptografada com `safeStorage
 
 | Serviço | Uso | Endereço |
 |---|---|---|
-| Preços (RuneScape Wiki) | Preço atual e histórico | `api.weirdgloop.org/exchange/history/rs/latest` e `/last90d` |
-| MediaWiki da RuneScape Wiki | Autocompletar nomes de itens | `runescape.wiki/api.php` (namespace Exchange) |
+| Preços (RuneScape Wiki) | Preço atual (25 itens por consulta) e histórico de 90 dias | `api.weirdgloop.org/exchange/history/rs/latest` e `/last90d` |
+| Limites de compra | Uma vez por semana | `runescape.wiki/w/Module:GELimits/data.json?action=raw` |
+| Guias de dinheiro | Uma vez por semana (ou ao pedir) | `runescape.wiki/api.php?action=bucket` com `bucket('money_making_guide')` |
+| MediaWiki da RuneScape Wiki | Sugestões de nomes de itens | `runescape.wiki/api.php?action=query&list=prefixsearch` (namespace Exchange) |
 | DeepSeek | Assistente | `api.deepseek.com/chat/completions` (formato OpenAI); modelo configurável |
 
-Regras: enviar `User-Agent` identificando o app, agrupar itens numa só requisição, atualizar preços no máximo a cada 5 minutos.
+Regras: enviar `User-Agent` identificando o app, agrupar itens numa só requisição, atualizar preços no máximo a cada 5 minutos (padrão 10; configurável), histórico no máximo a cada 6 h por item, limites e guias uma vez por semana. Sem internet, o app usa os dados guardados e mostra a data deles.
 
 ## Fórmulas herdadas da planilha original
 

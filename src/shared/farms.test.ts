@@ -1,20 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateFarm, fromRplFarm, sanitizeFarm, toRplFarm, validateFarm } from './farms'
+import {
+  buyLimitWarnings,
+  evaluateFarm,
+  fromRplFarm,
+  priceSource,
+  sanitizeFarm,
+  toRplFarm,
+  validateFarm,
+  type MarketLookup
+} from './farms'
 import { FARM_TEMPLATES } from './farmTemplates'
 
 const tpl = (key: string) => FARM_TEMPLATES.find((t) => t.key === key)!.build()
 
+// Mercado simulado (preços de 12/12/2026)
+const PRICES: Record<string, { price: number; limit: number | null }> = {
+  'Wolf bones': { price: 733, limit: 10000 },
+  'Raw wolf meat': { price: 2162, limit: 10000 },
+  'Iron bar': { price: 1694, limit: 10000 },
+  'Iron ore': { price: 489, limit: 25000 },
+  'Bronze arrowheads': { price: 14, limit: 10000 },
+  'Tin stone spirit': { price: 47, limit: 300 },
+  'Copper stone spirit': { price: 29, limit: 300 }
+}
+const market: MarketLookup = (n) => PRICES[n]
+
 describe('modelos de farm', () => {
   it('todos calculam sem erros', () => {
     for (const t of FARM_TEMPLATES) {
-      const ev = evaluateFarm(t.build())
+      const ev = evaluateFarm(t.build(), market)
       expect([...ev.errors.entries()], t.key).toEqual([])
       expect(validateFarm(t.build()), t.key).toEqual([])
     }
   })
 
   it('Lobos: receita, taxa de 2% e lucro por hora', () => {
-    const r = evaluateFarm(tpl('wolves')).results!
+    const r = evaluateFarm(tpl('wolves'), market).results!
     expect(r.revenue).toBe(363 * 733 + 363 * 2162)
     expect(r.tax).toBe(363 * 14 + 363 * 43) // floor(733*0,02)=14 · floor(2162*0,02)=43
     expect(r.profit).toBe(r.revenue - r.tax)
@@ -22,7 +43,7 @@ describe('modelos de farm', () => {
   })
 
   it('Ferro: drop raro entra como valor médio, separado do garantido', () => {
-    const ev = evaluateFarm(tpl('iron'))
+    const ev = evaluateFarm(tpl('iron'), market)
     const r = ev.results!
     expect(r.drops).toBeCloseTo((1 / 500) * (48_000_000 - 960_000))
     expect(r.profit).toBeCloseTo(r.guaranteed + r.drops)
@@ -30,7 +51,7 @@ describe('modelos de farm', () => {
   })
 
   it('Pontas: isentas da taxa e com custo dos espíritos', () => {
-    const r = evaluateFarm(tpl('bronze')).results!
+    const r = evaluateFarm(tpl('bronze'), market).results!
     expect(r.revenue).toBe(638 * 75 * 14)
     expect(r.tax).toBe(0)
     expect(r.cost).toBe(250 * 47 + 250 * 29)
@@ -49,6 +70,33 @@ describe('modelos de farm', () => {
     f.rhythm = { mode: 'recurring', minutes: '8', actionsPerHour: '', recurrence: '80' }
     f.items[0] = { ...f.items[0], qty: '10', price: '1000', sold: false }
     expect(evaluateFarm(f).results!.perDay).toBe(10_000 * 18)
+  })
+})
+
+describe('Mercado nos farms', () => {
+  it('preço vazio usa o Mercado; preço digitado tem prioridade', () => {
+    const f = tpl('wolves')
+    expect(priceSource(f.items[0], market)).toBe('market')
+    f.items[0].price = '1000'
+    expect(priceSource(f.items[0], market)).toBe('fixed')
+    expect(evaluateFarm(f, market).results!.revenue).toBe(363 * 1000 + 363 * 2162)
+  })
+  it('sem Mercado, preço vazio vale zero', () => {
+    expect(evaluateFarm(tpl('wolves')).results!.revenue).toBe(0)
+  })
+  it('PRECO() busca itens fora do farm no Mercado', () => {
+    const f = tpl('iron')
+    const ev = evaluateFarm(f, market)
+    const id = f.formulas.find((x) => x.name === 'decisao')!.id
+    expect(ev.values.get(`f:${id}`)).toBe('Vale fundir')
+  })
+  it('avisa quando o insumo passa do limite de compra (4 h)', () => {
+    const f = tpl('bronze')
+    const ev = evaluateFarm(f, market)
+    const w = buyLimitWarnings(f, ev, market)
+    // 250 espíritos por run de ~67 min ≈ 224/h; limite 300 a cada 4 h = 75/h
+    expect(w.map((x) => x.wikiName).sort()).toEqual(['Copper stone spirit', 'Tin stone spirit'])
+    expect(w[0].allowedPerHour).toBe(75)
   })
 })
 

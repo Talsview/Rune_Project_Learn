@@ -1,18 +1,26 @@
 // Tipos compartilhados entre o processo principal, o preload e a interface.
 import type { Run, RunFilter, RunInput } from './runs'
 import type { Farm } from './farms'
+import type { GuideStatus, GuideSummary, MarketState, PricePoint } from './market'
+import type { GuideRow } from './mmg'
 
 export type ThemeChoice = 'system' | 'dark' | 'light'
 export type FontSize = 'normal' | 'large'
 
+export const REFRESH_OPTIONS = [0, 5, 10, 30, 60] as const
+export type RefreshMinutes = (typeof REFRESH_OPTIONS)[number]
+
 export interface Settings {
   theme: ThemeChoice
   fontSize: FontSize
+  /** Intervalo de atualização automática dos preços (0 = desligado). */
+  priceRefreshMin: RefreshMinutes
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
-  fontSize: 'normal'
+  fontSize: 'normal',
+  priceRefreshMin: 10
 }
 
 export interface AppInfo {
@@ -53,6 +61,25 @@ export interface RplApi {
     exportFile(id: string): Promise<string | null>
     /** Abre um .rplfarm e cria um farm novo com ele. Devolve o farm ou null se cancelou. */
     importFile(): Promise<Farm | null>
+  }
+
+  market: {
+    state(): Promise<MarketState>
+    refresh(): Promise<MarketState>
+    addWatch(name: string, label: string): Promise<MarketState>
+    removeWatch(name: string): Promise<MarketState>
+    history(name: string): Promise<PricePoint[]>
+    search(q: string): Promise<string[]>
+    /** Avisa quando os preços mudam ou começam/terminam de atualizar. Devolve a função para parar de ouvir. */
+    onUpdated(cb: () => void): () => void
+  }
+
+  guides: {
+    status(): Promise<GuideStatus>
+    sync(): Promise<GuideStatus>
+    list(q?: string): Promise<GuideSummary[]>
+    get(key: string): Promise<GuideRow>
+    onUpdated(cb: () => void): () => void
   }
 
   data: {
