@@ -1,0 +1,27 @@
+appId: com.talsview.runeprojectlearn
+productName: RuneProjectLearn
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**/*
+  - package.json
+asarUnpack:
+  - resources/**
+extraResources:
+  - from: resources
+    to: resources
+win:
+  icon: build/icon.ico
+  target:
+    - nsis
+    - portable
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: RuneProjectLearn
+  artifactName: RuneProjectLearn-${version}-instalador.${ext}
+portable:
+  artifactName: RuneProjectLearn-${version}-portatil.${ext}
