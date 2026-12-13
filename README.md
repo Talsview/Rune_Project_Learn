@@ -2,7 +2,7 @@
 
 Painel desktop para **RuneScape 3**: farms com cálculo de lucro, preços do Mercado Geral em tempo real, registro de tudo que você faz no jogo e um assistente com IA para leveling e formas de ganhar dinheiro.
 
-> Status: **v0.4 — Mercado**. Preços ao vivo da RuneScape Wiki (também dentro dos farms), histórico de 90 dias, limite de compra e ~900 guias da wiki para criar farms. Funciona sem internet com os últimos dados.
+> Status: **v0.5 — Painel**. Lucro, tempo e GP/h por período com comparação, evolução, lucro por atividade, boss sazonal com aviso e estimado × real dos seus farms. Próximo: assistente com IA.
 
 ## Como rodar (desenvolvimento)
 
@@ -27,7 +27,7 @@ npm run dev        # abre o app com recarga automática
 
 | Área | O que faz |
 |---|---|
-| Painel | Lucro total, horas jogadas, GP/h médio, gráfico acumulado e contagem para o boss sazonal do evento |
+| Painel | Lucro, tempo e GP/h por período (com comparação), gráfico acumulado, lucro por atividade, boss sazonal com aviso e estimado × real dos farms |
 | Mercado | Itens acompanhados com preço, variação, volume e histórico de 90 dias (fonte: RuneScape Wiki) |
 | Farms | Cada jogador cria o próprio farm como numa planilha: entradas, itens com preço ao vivo e fórmulas simples ou avançadas no estilo Excel |
 | Registros | Diário de farms, leveling, missões, drops e trocas |

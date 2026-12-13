@@ -4,6 +4,22 @@ Todas as mudanças relevantes do projeto. Formato baseado em [Keep a Changelog](
 
 ## [Não lançado]
 
+## [0.5.0] - 2026-12-13
+
+### Adicionado
+- **Painel novo** com período (7 dias, 30 dias, Este mês, Tudo) lembrado durante a sessão.
+- Indicadores de lucro, atividades, tempo jogado e GP por hora, **comparados ao período anterior** (seta e cor).
+- Gráfico de **lucro acumulado** do período.
+- **Lucro por atividade**, agrupado pelo farm ligado ou pelo nome da atividade.
+- **Estimado × real**: para cada farm com registros ligados, o GP/h real comparado ao estimado com os preços atuais. Também aparece no topo do editor do farm.
+- **Boss sazonal**: nome, intervalo, minuto e hora inicial em UTC, prévia no seu horário, contagem regressiva e **aviso opcional por notificação do Windows** alguns minutos antes.
+- Últimas atividades no Painel: clique para editar.
+- Gráficos reutilizáveis (linha e barras) sem bibliotecas externas.
+- Testes de períodos, totais, acumulado, agrupamento, estimado × real e horários do boss (62 testes no total).
+
+### Alterado
+- O GP/h considera só atividades com início e término; as sem horário entram no lucro.
+
 ## [0.4.0] - 2026-12-13
 
 ### Adicionado

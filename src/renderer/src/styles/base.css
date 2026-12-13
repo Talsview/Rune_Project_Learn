@@ -1129,3 +1129,72 @@ table.data tbody tr.sel {
   color: var(--accent);
   white-space: nowrap;
 }
+
+/* ---------- v0.5: painel ---------- */
+.dash-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.g-dash {
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+}
+@media (max-width: 1100px) {
+  .g-dash {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kpi-delta {
+  margin-top: 6px;
+}
+.boss-off {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.boss-off svg {
+  color: var(--accent);
+}
+.boss-on {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.boss-time {
+  font-size: 2.6rem;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.bars {
+  display: grid;
+  gap: 10px;
+}
+.bar {
+  display: grid;
+  grid-template-columns: minmax(90px, 11em) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-track {
+  background: var(--surface-2);
+  border-radius: 6px;
+  height: 12px;
+  overflow: hidden;
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 6px;
+}
+.bar-fill.neg {
+  background: var(--bad);
+}

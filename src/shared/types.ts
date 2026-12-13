@@ -3,6 +3,7 @@ import type { Run, RunFilter, RunInput } from './runs'
 import type { Farm } from './farms'
 import type { GuideStatus, GuideSummary, MarketState, PricePoint } from './market'
 import type { GuideRow } from './mmg'
+import { DEFAULT_BOSS, type BossConfig } from './boss'
 
 export type ThemeChoice = 'system' | 'dark' | 'light'
 export type FontSize = 'normal' | 'large'
@@ -15,12 +16,15 @@ export interface Settings {
   fontSize: FontSize
   /** Intervalo de atualização automática dos preços (0 = desligado). */
   priceRefreshMin: RefreshMinutes
+  /** Boss sazonal do evento. */
+  boss: BossConfig
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   fontSize: 'normal',
-  priceRefreshMin: 10
+  priceRefreshMin: 10,
+  boss: DEFAULT_BOSS
 }
 
 export interface AppInfo {
