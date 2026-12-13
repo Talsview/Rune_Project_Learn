@@ -4,6 +4,7 @@ import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { sanitizeBoss } from '../shared/boss'
+import { sanitizeAssistant, sanitizeProfile } from '../shared/assistant'
 import { DEFAULT_SETTINGS, REFRESH_OPTIONS, type RefreshMinutes, type Settings } from '../shared/types'
 
 const file = (): string => join(app.getPath('userData'), 'preferencias.json')
@@ -15,6 +16,8 @@ function sanitize(input: Partial<Settings>): Partial<Settings> {
   if (REFRESH_OPTIONS.includes(input.priceRefreshMin as RefreshMinutes))
     out.priceRefreshMin = input.priceRefreshMin
   if (input.boss !== undefined) out.boss = sanitizeBoss(input.boss)
+  if (input.assistant !== undefined) out.assistant = sanitizeAssistant(input.assistant)
+  if (input.profile !== undefined) out.profile = sanitizeProfile(input.profile)
   return out
 }
 

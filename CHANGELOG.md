@@ -4,6 +4,27 @@ Todas as mudanças relevantes do projeto. Formato baseado em [Keep a Changelog](
 
 ## [Não lançado]
 
+## [0.6.0] - 2026-12-13
+
+### Adicionado
+- **Assistente com IA gratuita** pelo OpenRouter, com a **chave de cada usuário**: passo a passo na própria tela, teste da chave antes de guardar e uso do dia sempre visível (“38 de 50 pedidos grátis restantes hoje”).
+- Chave **criptografada pelo Windows** (safeStorage), só neste computador; a interface só vê a versão mascarada. Trocar e apagar em Configurações.
+- A IA recebe **seu perfil, seus farms, um resumo dos registros de 30 dias e os 12 guias da wiki mais relevantes** para a pergunta (escolhidos no próprio app).
+- **IA monta, explica e corrige farms**: o farm sugerido aparece num cartão com lucro/h, XP/h e checagem das fórmulas; **Criar farm**, **Substituir** o farm anexado ou **Abrir no editor**, sempre com Desfazer.
+- **Anexar um farm** à pergunta para a IA explicar ou corrigir.
+- **Recomendações sem IA**: guias da wiki filtrados pelos seus níveis e pelo tipo de conta, com os requisitos marcados (✓, ✗ com o seu nível, ?) e **Criar farm** em um clique.
+- **Meu perfil**: membro ou grátis e os níveis das 29 habilidades (opcionais).
+- Configurações → Assistente: IA **OpenRouter** ou **Nenhuma**, modelo (só gratuitos, ou automático), enviar ou não os registros, **guardar exemplos aprovados** e exportar em `.jsonl` (base para treinar um modelo próprio).
+- Mensagens claras para chave inválida, sem créditos, limite diário (volta às 21h de Brasília), modelo indisponível e sem internet; botão Cancelar durante a resposta.
+- Testes do contexto, das recomendações, da leitura dos farms da IA e do cliente do OpenRouter com respostas simuladas (84 testes no total).
+
+### Alterado
+- O assistente usa o **OpenRouter** em vez da DeepSeek (decisão 19 em ARQUITETURA.md).
+- Banco: migration 4 com a tabela de exemplos aprovados.
+
+### Removido
+- Tela provisória do Assistente.
+
 ## [0.5.0] - 2026-12-13
 
 ### Adicionado

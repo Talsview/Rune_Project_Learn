@@ -15,17 +15,17 @@ import { addWatch, removeWatch } from './db/market'
 import { listGuides, getGuide } from './db/guides'
 import { searchItems } from './services/wiki'
 import type { IpcResult } from '../shared/types'
+import * as assistant from './assistant'
+import * as secrets from './secrets'
+import * as openrouter from './services/openrouter'
+import { saveExample, countExamples, examplesJsonl, clearExamples } from './db/examples'
+import { sanitizeFarm } from '../shared/farms'
+import type { ChatRequest } from '../shared/assistant'
 
 let win: BrowserWindow | null = null
 
 /** Domínios que podem ser abertos no navegador do usuário. */
-const SAFE_HOSTS = new Set([
-  'runescape.wiki',
-  'pt.runescape.wiki',
-  'github.com',
-  'platform.deepseek.com',
-  'api-docs.deepseek.com'
-])
+const SAFE_HOSTS = new Set(['runescape.wiki', 'pt.runescape.wiki', 'github.com', 'openrouter.ai'])
 
 function openSafe(url: string): void {
   try {
@@ -169,9 +169,63 @@ function registerIpc(): void {
 
   // guias da wiki
   handle('guides:status', () => market.guidesStatus())
-  handle('guides:sync', () => market.syncGuides())
+  handle('guides:sync', async () => {
+    const st = await market.syncGuides()
+    assistant.invalidateGuides()
+    return st
+  })
   handle('guides:list', (q: unknown) => listGuides(String(q ?? '')))
   handle('guides:get', (key: unknown) => getGuide(String(key ?? '')))
+
+  // assistente
+  handle('ai:keyStatus', () => secrets.keyStatus())
+  handle('ai:saveKey', async (input: unknown) => {
+    const key = secrets.normalizeKey(input)
+    const info = await openrouter.keyInfo(key) // só guarda se o OpenRouter aceitar
+    secrets.writeKey(key)
+    return info
+  })
+  handle('ai:clearKey', () => {
+    secrets.clearKey()
+    return secrets.keyStatus()
+  })
+  handle('ai:keyInfo', () => assistant.keyInfo())
+  handle('ai:models', (force: unknown) => assistant.models(force === true))
+  handle('ai:chat', (req: unknown) => assistant.chat((req ?? {}) as ChatRequest))
+  handle('ai:cancel', (id: unknown) => assistant.cancel(String(id ?? '')))
+  handle('ai:recommend', (opts: unknown) => {
+    const o = (opts ?? {}) as { query?: unknown; onlyEligible?: unknown }
+    return assistant.recommendations({
+      query: typeof o.query === 'string' ? o.query.slice(0, 200) : '',
+      onlyEligible: o.onlyEligible === true
+    })
+  })
+  handle('ai:saveExample', (question: unknown, farmJson: unknown, model: unknown) => {
+    if (!loadSettings().assistant.saveExamples) return countExamples()
+    // só guarda farms bem formados, no formato enviado à IA (sem ids)
+    const farm = sanitizeFarm(JSON.parse(String(farmJson ?? '{}')), { newId: true })
+    saveExample(
+      String(question ?? ''),
+      JSON.stringify(assistant.farmForAi(farm), null, 2),
+      String(model ?? '')
+    )
+    return countExamples()
+  })
+  handle('ai:examplesCount', () => countExamples())
+  handle('ai:exportExamples', async () => {
+    const r = await dialog.showSaveDialog(win!, {
+      title: 'Exportar exemplos do assistente',
+      defaultPath: `RuneProjectLearn-exemplos-${today()}.jsonl`,
+      filters: [{ name: 'JSON Lines', extensions: ['jsonl'] }]
+    })
+    if (r.canceled || !r.filePath) return null
+    writeFileSync(r.filePath, examplesJsonl() + '\n', 'utf8')
+    return r.filePath
+  })
+  handle('ai:clearExamples', () => {
+    clearExamples()
+    return 0
+  })
 
   // backup do banco (cópia consistente, mesmo com o app aberto)
   handle('data:backup', async () => {

@@ -139,7 +139,7 @@ Motor: **math.js** (Apache-2.0) com funções perigosas desligadas e as funçõe
 6. **Resultados** sempre visíveis no topo: lucro por run e por hora, ROI, XP/h.
 7. **Registrar run**: leva o farm e os valores para os Registros; o farm passa a mostrar o GP/h real ao lado do estimado.
 
-## Ajuda da IA (DeepSeek)
+## Ajuda da IA (OpenRouter, v0.6)
 
 | Ação | O que a IA faz | O que o app faz |
 |---|---|---|
@@ -165,7 +165,7 @@ Os guias da RuneScape Wiki também alimentam o assistente de IA:
 
 - **Cópia local**: o app guarda os guias numa tabela `wiki_guides` (com a data da última atualização). Atualiza quando há internet; sem internet ou com a API fora do ar, usa a última cópia e avisa a data. O instalador pode já trazer uma cópia inicial.
 - **Filtro antes da IA**: o app escolhe localmente os 10 a 15 guias mais relevantes (níveis do jogador, categoria, intensidade pedida, preços atuais) e só eles vão para a IA, junto com os farms e registros do jogador. Barato, rápido e preciso.
-- **Crédito**: cada guia mostra “Fonte: RuneScape Wiki” com link. O conteúdo da wiki é Creative Commons (a Weird Gloop, que mantém a wiki, indica CC BY-NC-SA 3.0): o app atribui a fonte, não tem uso comercial e não usa os guias para treinar IA, só como consulta citada.
+- **Crédito**: cada guia mostra “Fonte: RuneScape Wiki” com link. O conteúdo da wiki é Creative Commons (a Weird Gloop, que mantém a wiki, indica CC BY-NC-SA 3.0): o app atribui a fonte e não tem uso comercial. Na v0.6 os guias são só consulta citada; um modelo próprio treinado no futuro (roteiro v0.6.x) será distribuído de graça e com crédito, como a licença pede.
 
 ### Como um guia vira farm
 

@@ -1,5 +1,18 @@
-import { useEffect, useState } from 'react'
-import { Monitor, Moon, Sun, FolderOpen, ExternalLink, DatabaseBackup, BookOpen } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import {
+  Monitor,
+  Moon,
+  Sun,
+  FolderOpen,
+  ExternalLink,
+  DatabaseBackup,
+  BookOpen,
+  Bot,
+  Ban,
+  RefreshCw,
+  Trash2,
+  FileDown
+} from 'lucide-react'
 import {
   REFRESH_OPTIONS,
   type AppInfo,
@@ -12,6 +25,9 @@ import { timeAgo } from '@renderer/lib/market'
 import { Button, Card, Segmented } from '@renderer/components/ui'
 import { useSettings } from '@renderer/lib/settings'
 import { useToast } from '@renderer/components/Toast'
+import { KeySetup, usageText } from '@renderer/components/AssistantParts'
+import { useAssistant } from '@renderer/lib/assistant'
+import type { AiModel, AiProvider } from '@shared/assistant'
 
 export function Configuracoes() {
   const { settings, update } = useSettings()
@@ -141,6 +157,8 @@ export function Configuracoes() {
         </p>
       </Card>
 
+      <AssistantSettingsCard />
+
       <Card title="Dados">
         <div className="settings-row">
           <div>
@@ -185,5 +203,187 @@ export function Configuracoes() {
         </div>
       </Card>
     </div>
+  )
+}
+
+function AssistantSettingsCard() {
+  const { settings, update } = useSettings()
+  const toast = useToast()
+  const { key, usage, refreshKey } = useAssistant()
+  const a = settings.assistant
+  const [models, setModels] = useState<AiModel[]>([])
+  const [modelsErr, setModelsErr] = useState('')
+  const [changing, setChanging] = useState(false)
+  const [examples, setExamples] = useState(0)
+
+  const loadModels = useCallback(async (force = false) => {
+    try {
+      setModels(await window.rpl.assistant.models(force))
+      setModelsErr('')
+    } catch (e) {
+      setModelsErr((e as Error).message)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (a.provider === 'openrouter') void loadModels()
+    window.rpl.assistant
+      .examplesCount()
+      .then(setExamples)
+      .catch(() => {})
+  }, [a.provider, loadModels])
+
+  const set = (patch: Partial<typeof a>) => void update({ assistant: { ...a, ...patch } })
+
+  const removeKey = async () => {
+    await window.rpl.assistant.clearKey()
+    await refreshKey()
+    toast('Chave apagada deste computador.', { type: 'ok' })
+  }
+
+  const exportEx = async () => {
+    try {
+      const path = await window.rpl.assistant.exportExamples()
+      if (path) toast('Exemplos salvos em: ' + path, { type: 'ok', timeout: 7000 })
+    } catch (e) {
+      toast('Não consegui exportar: ' + (e as Error).message, { type: 'err' })
+    }
+  }
+
+  const free = models.filter((m) => m.free)
+  const current = a.model && !free.some((m) => m.id === a.model) ? [{ id: a.model, name: a.model }] : []
+
+  return (
+    <Card title="Assistente">
+      <div className="settings-row">
+        <div>
+          <b>Inteligência artificial</b>
+          <p className="muted small" style={{ margin: 0 }}>
+            “Nenhuma” deixa só as recomendações calculadas pelo app, sem enviar nada para a internet.
+          </p>
+        </div>
+        <Segmented<AiProvider>
+          label="Provedor de IA"
+          value={a.provider}
+          onChange={(provider) => set({ provider })}
+          options={[
+            { value: 'openrouter', label: 'OpenRouter (grátis)', icon: Bot },
+            { value: 'none', label: 'Nenhuma', icon: Ban }
+          ]}
+        />
+      </div>
+
+      {a.provider === 'openrouter' && (
+        <>
+          <div className="settings-row">
+            <div>
+              <b>Chave do OpenRouter</b>
+              <p className="muted small" style={{ margin: 0 }}>
+                {key?.hasKey
+                  ? `${key.masked} · criptografada pelo Windows${usageText(usage) ? ' · ' + usageText(usage) : ''}`
+                  : 'Nenhuma chave neste computador.'}
+                {key && !key.canEncrypt && (
+                  <span className="field-error">
+                    {' '}
+                    O Windows não liberou a criptografia; a chave não pode ser salva.
+                  </span>
+                )}
+              </p>
+            </div>
+            {key?.hasKey && !changing && (
+              <div className="row-actions">
+                <Button onClick={() => setChanging(true)}>Trocar</Button>
+                <Button variant="ghost" icon={Trash2} onClick={removeKey}>
+                  Apagar
+                </Button>
+              </div>
+            )}
+          </div>
+          {(!key?.hasKey || changing) && (
+            <div style={{ marginBottom: 12 }}>
+              <KeySetup compact={!!key?.hasKey} />
+              {changing && (
+                <Button variant="ghost" size="sm" onClick={() => setChanging(false)}>
+                  Cancelar troca
+                </Button>
+              )}
+            </div>
+          )}
+
+          <div className="settings-row">
+            <div>
+              <b>Modelo</b>
+              <p className="muted small" style={{ margin: 0 }}>
+                Só aparecem modelos gratuitos (a lista muda com o tempo). “Automático” escolhe um bom para
+                você.
+                {modelsErr && <span className="field-error"> {modelsErr}</span>}
+              </p>
+            </div>
+            <div className="row-actions">
+              <select
+                aria-label="Modelo de IA"
+                value={a.model}
+                onChange={(e) => set({ model: e.target.value })}
+                style={{ maxWidth: 300 }}
+              >
+                <option value="">Automático</option>
+                {[...current, ...free].map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name.replace(/\s*\(free\)$/i, '')}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="ghost"
+                iconOnly
+                icon={RefreshCw}
+                label="Atualizar lista de modelos"
+                onClick={() => void loadModels(true)}
+              />
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div>
+              <b>Enviar resumo dos registros</b>
+              <p className="muted small" style={{ margin: 0 }}>
+                Manda à IA um resumo dos últimos 30 dias (atividades e lucro) para respostas mais certeiras.
+              </p>
+            </div>
+            <label className="check-field" style={{ marginTop: 0 }}>
+              <input
+                type="checkbox"
+                checked={a.includeRuns}
+                onChange={(e) => set({ includeRuns: e.target.checked })}
+              />
+              Enviar
+            </label>
+          </div>
+
+          <div className="settings-row">
+            <div>
+              <b>Guardar exemplos aprovados</b>
+              <p className="muted small" style={{ margin: 0 }}>
+                Quando você cria um farm sugerido pela IA, o pedido e o farm ficam guardados neste computador.
+                No futuro, servem para treinar um modelo próprio do app. {examples} exemplo(s) guardado(s).
+              </p>
+            </div>
+            <div className="row-actions">
+              <label className="check-field" style={{ marginTop: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={a.saveExamples}
+                  onChange={(e) => set({ saveExamples: e.target.checked })}
+                />
+                Guardar
+              </label>
+              <Button variant="ghost" icon={FileDown} onClick={exportEx} disabled={!examples}>
+                Exportar
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </Card>
   )
 }
