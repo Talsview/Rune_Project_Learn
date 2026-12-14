@@ -40,38 +40,43 @@ export function sanitizeAssistant(raw: unknown): AssistantSettings {
 
 // ---------------- perfil do jogador ----------------
 
-/** As 29 habilidades do RS3: id (nome em inglês, como na wiki) e nome em português. */
-export const RS3_SKILLS: { id: string; en: string; pt: string; max: number }[] = [
-  ['attack', 'Attack', 'Ataque', 99],
-  ['strength', 'Strength', 'Força', 99],
-  ['defence', 'Defence', 'Defesa', 99],
-  ['ranged', 'Ranged', 'Combate à distância', 99],
-  ['prayer', 'Prayer', 'Oração', 99],
-  ['magic', 'Magic', 'Magia', 99],
-  ['necromancy', 'Necromancy', 'Necromancia', 120],
-  ['constitution', 'Constitution', 'Constituição', 99],
-  ['summoning', 'Summoning', 'Evocação', 99],
-  ['mining', 'Mining', 'Mineração', 110],
-  ['smithing', 'Smithing', 'Metalurgia', 110],
-  ['fishing', 'Fishing', 'Pesca', 99],
-  ['cooking', 'Cooking', 'Culinária', 99],
-  ['firemaking', 'Firemaking', 'Arte do fogo', 99],
-  ['woodcutting', 'Woodcutting', 'Corte de lenha', 110],
-  ['farming', 'Farming', 'Agricultura', 120],
-  ['hunter', 'Hunter', 'Caça', 99],
-  ['herblore', 'Herblore', 'Herbologia', 120],
-  ['crafting', 'Crafting', 'Artesanato', 99],
-  ['fletching', 'Fletching', 'Arco e flecha', 99],
-  ['runecrafting', 'Runecrafting', 'Criação de runas', 99],
-  ['agility', 'Agility', 'Agilidade', 99],
-  ['thieving', 'Thieving', 'Roubo', 99],
-  ['slayer', 'Slayer', 'Extermínio', 120],
-  ['construction', 'Construction', 'Construção', 99],
-  ['dungeoneering', 'Dungeoneering', 'Dungeon', 120],
-  ['divination', 'Divination', 'Adivinhação', 99],
-  ['invention', 'Invention', 'Invenção', 120],
-  ['archaeology', 'Archaeology', 'Arqueologia', 120]
-].map(([id, en, pt, max]) => ({ id: id as string, en: en as string, pt: pt as string, max: max as number }))
+/**
+ * As 29 habilidades do RS3, na ordem do painel de habilidades do jogo:
+ * id (nome em inglês, como na wiki), nome em português (como no jogo), nível máximo e se é só para membros.
+ */
+export const RS3_SKILLS: { id: string; en: string; pt: string; max: number; members: boolean }[] = (
+  [
+    ['attack', 'Attack', 'Ataque', 99, false],
+    ['constitution', 'Constitution', 'Condição física', 99, false],
+    ['mining', 'Mining', 'Mineração', 110, false],
+    ['strength', 'Strength', 'Força', 99, false],
+    ['agility', 'Agility', 'Agilidade', 99, true],
+    ['smithing', 'Smithing', 'Metalurgia', 110, false],
+    ['defence', 'Defence', 'Defesa', 99, false],
+    ['herblore', 'Herblore', 'Herbologia', 120, true],
+    ['fishing', 'Fishing', 'Pesca', 99, false],
+    ['ranged', 'Ranged', 'Combate à Distância', 99, false],
+    ['thieving', 'Thieving', 'Roubo', 99, true],
+    ['cooking', 'Cooking', 'Culinária', 99, false],
+    ['prayer', 'Prayer', 'Oração', 99, false],
+    ['crafting', 'Crafting', 'Artesanato', 99, false],
+    ['firemaking', 'Firemaking', 'Arte do fogo', 99, false],
+    ['magic', 'Magic', 'Magia', 99, false],
+    ['fletching', 'Fletching', 'Arco e flecha', 99, false],
+    ['woodcutting', 'Woodcutting', 'Corte de lenha', 110, false],
+    ['runecrafting', 'Runecrafting', 'Criação de runas', 99, false],
+    ['slayer', 'Slayer', 'Extermínio', 120, true],
+    ['farming', 'Farming', 'Agricultura', 120, true],
+    ['construction', 'Construction', 'Construção', 99, true],
+    ['hunter', 'Hunter', 'Caça', 99, true],
+    ['summoning', 'Summoning', 'Evocação', 99, true],
+    ['dungeoneering', 'Dungeoneering', 'Dungeon', 120, false],
+    ['divination', 'Divination', 'Divinação', 99, true],
+    ['invention', 'Invention', 'Invenção', 120, true],
+    ['archaeology', 'Archaeology', 'Arqueologia', 120, true],
+    ['necromancy', 'Necromancy', 'Necromancia', 120, true]
+  ] as [string, string, string, number, boolean][]
+).map(([id, en, pt, max, members]) => ({ id, en, pt, max, members }))
 
 const SKILL_BY_ID = new Map(RS3_SKILLS.map((s) => [s.id, s]))
 
@@ -79,9 +84,16 @@ export interface PlayerProfile {
   members: boolean
   /** Nível por habilidade (id em inglês). Habilidade ausente = não informada. */
   levels: Record<string, number>
+  /** Nome do personagem no jogo (para importar os níveis dos recordes). */
+  name: string
+  /** Quando os níveis foram importados do jogo pela última vez. */
+  importedAt: string | null
 }
 
-export const DEFAULT_PROFILE: PlayerProfile = { members: true, levels: {} }
+export const DEFAULT_PROFILE: PlayerProfile = { members: true, levels: {}, name: '', importedAt: null }
+
+/** Nome de personagem válido no RuneScape: até 12 letras, números, espaço, - ou _. */
+export const RSN_RE = /^[A-Za-z0-9 _-]{1,12}$/
 
 export function sanitizeProfile(raw: unknown): PlayerProfile {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -91,7 +103,9 @@ export function sanitizeProfile(raw: unknown): PlayerProfile {
     const v = Math.floor(Number(lv[s.id]))
     if (Number.isFinite(v) && v >= 1) levels[s.id] = Math.min(v, s.max)
   }
-  return { members: o.members !== false, levels }
+  const name = typeof o.name === 'string' ? o.name.trim().slice(0, 12) : ''
+  const at = typeof o.importedAt === 'string' && !Number.isNaN(Date.parse(o.importedAt)) ? o.importedAt : null
+  return { members: o.members !== false, levels, name: RSN_RE.test(name) ? name : '', importedAt: at }
 }
 
 export const filledLevels = (p: PlayerProfile): number => Object.keys(p.levels).length
@@ -509,6 +523,25 @@ export function pickDefaultModel(models: AiModel[]): string {
     if (hit) return hit.id
   }
   return free.sort((a, b) => (b.contextLength ?? 0) - (a.contextLength ?? 0))[0]?.id ?? ''
+}
+
+/** Modelos grátis de reserva (outros provedores), para quando o escolhido estiver sobrecarregado. */
+export function fallbackModels(models: AiModel[], chosen: string, n = 2): string[] {
+  const free = models.filter((m) => m.free && m.id !== chosen)
+  const out: string[] = []
+  const vendor = (id: string) => id.split('/')[0]
+  for (const re of PREFERRED) {
+    const hit = free
+      .filter((m) => re.test(m.id) && !out.includes(m.id) && vendor(m.id) !== vendor(chosen))
+      .sort(
+        (a, b) =>
+          Number(b.id.endsWith(':free')) - Number(a.id.endsWith(':free')) ||
+          (b.contextLength ?? 0) - (a.contextLength ?? 0)
+      )[0]
+    if (hit) out.push(hit.id)
+    if (out.length >= n) break
+  }
+  return out
 }
 
 export const maskKey = (k: string): string => (k.length > 14 ? `${k.slice(0, 9)}…${k.slice(-4)}` : '••••')

@@ -3,6 +3,21 @@ import type { Run, RunFilter, RunInput } from './runs'
 import type { Farm } from './farms'
 import type { GuideStatus, GuideSummary, MarketState, PricePoint } from './market'
 import type { GuideRow } from './mmg'
+import type { DiscoveryDTO, ItemHit } from './recipes'
+import type { SkillPlan } from './skillplan'
+import type { PriceMode } from './market'
+
+export interface CatalogStatus {
+  recipes: { count: number; updatedAt: string | null; error: string | null; running: boolean }
+  names: {
+    count: number
+    updatedAt: string | null
+    error: string | null
+    running: boolean
+    /** Andamento da coleta (0–100) enquanto roda. */
+    progress?: number | null
+  }
+}
 import { DEFAULT_BOSS, type BossConfig } from './boss'
 import {
   DEFAULT_ASSISTANT,
@@ -34,7 +49,14 @@ export interface Settings {
   assistant: AssistantSettings
   /** Perfil do jogador: membro e níveis (usado nas recomendações e pela IA). */
   profile: PlayerProfile
+  /** Idioma dos nomes de itens: português, inglês ou os dois. */
+  itemNames: ItemNameMode
+  /** Preço usado nas contas: Rápido (compra/venda imediata) ou Paciente. */
+  priceMode: PriceMode
 }
+
+export const ITEM_NAME_MODES = ['pt', 'en', 'both'] as const
+export type ItemNameMode = (typeof ITEM_NAME_MODES)[number]
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
@@ -42,7 +64,9 @@ export const DEFAULT_SETTINGS: Settings = {
   priceRefreshMin: 10,
   boss: DEFAULT_BOSS,
   assistant: DEFAULT_ASSISTANT,
-  profile: DEFAULT_PROFILE
+  profile: DEFAULT_PROFILE,
+  itemNames: 'both',
+  priceMode: 'fast'
 }
 
 export interface AppInfo {
@@ -94,6 +118,37 @@ export interface RplApi {
     search(q: string): Promise<string[]>
     /** Avisa quando os preços mudam ou começam/terminam de atualizar. Devolve a função para parar de ouvir. */
     onUpdated(cb: () => void): () => void
+  }
+
+  catalog: {
+    status(): Promise<CatalogStatus>
+    syncRecipes(): Promise<CatalogStatus>
+    syncNames(): Promise<CatalogStatus>
+    /** Busca itens em português ou inglês. */
+    search(q: string): Promise<ItemHit[]>
+    /** Pares [inglês, português] conhecidos. */
+    names(): Promise<[string, string][]>
+    /** Caminhos possíveis a partir de um item, com os preços de agora. */
+    discover(
+      start: string,
+      buy: boolean,
+      opts?: { showLocked?: boolean; gatherRate?: number; skill?: string }
+    ): Promise<DiscoveryDTO>
+    /** Habilidades com receitas (para o Descobrir por habilidade). */
+    skills(): Promise<{ skill: string; recipes: number }[]>
+    /** Melhores itens base de uma habilidade para o nível do jogador. */
+    /** O que farmar com a habilidade: guias da wiki (com preços de agora) e receitas. */
+    bySkill(skill: string, buy: boolean): Promise<SkillPlan>
+    onUpdated(cb: () => void): () => void
+  }
+
+  profile: {
+    /** Níveis do personagem pelos Recordes oficiais do RS3 (só o nome; sem senha). */
+    importFromGame(name: string): Promise<{
+      levels: Record<string, number>
+      totalLevel: number | null
+      totalXp: number | null
+    }>
   }
 
   guides: {

@@ -21,6 +21,25 @@ export interface PriceInfo {
   prev: number | null
   /** Limite de compra a cada 4 horas (se conhecido). */
   limit: number | null
+  /** Compra imediata (maior preço negociado agora). */
+  high: number | null
+  /** Venda imediata (menor preço negociado agora). */
+  low: number | null
+  /** Quantos foram negociados na última hora. */
+  volH: number | null
+  /** Quantos foram negociados por dia (últimas 24 h) — a liquidez. */
+  volD: number | null
+}
+
+/** Rápido: compra na compra imediata e vende na venda imediata. Paciente: o contrário (espera a oferta fechar). */
+export const PRICE_MODES = ['fast', 'patient'] as const
+export type PriceMode = (typeof PRICE_MODES)[number]
+
+/** Preço para comprar e para vender conforme o modo. */
+export function sidePrices(p: { price: number; high: number | null; low: number | null }, mode: PriceMode) {
+  const hi = p.high ?? p.price
+  const lo = p.low ?? p.price
+  return mode === 'fast' ? { buy: hi, sell: lo } : { buy: lo, sell: hi }
 }
 
 export interface PricePoint {

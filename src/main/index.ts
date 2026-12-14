@@ -16,8 +16,11 @@ import { listGuides, getGuide } from './db/guides'
 import { searchItems } from './services/wiki'
 import type { IpcResult } from '../shared/types'
 import * as assistant from './assistant'
+import * as catalog from './catalog'
 import * as secrets from './secrets'
 import * as openrouter from './services/openrouter'
+import { fetchHiscores } from './services/hiscores'
+import { RSN_RE } from '../shared/assistant'
 import { saveExample, countExamples, examplesJsonl, clearExamples } from './db/examples'
 import { sanitizeFarm } from '../shared/farms'
 import type { ChatRequest } from '../shared/assistant'
@@ -97,6 +100,11 @@ function registerIpc(): void {
   }))
   handle('settings:get', () => loadSettings())
   handle('settings:set', (patch: unknown) => saveSettings((patch ?? {}) as Record<string, unknown>))
+  handle('profile:import', (name: unknown) => {
+    const n = String(name ?? '').trim()
+    if (!RSN_RE.test(n)) throw new Error('Nome inválido: até 12 letras, números, espaço, - ou _.')
+    return fetchHiscores(n)
+  })
   handle('app:openDataFolder', async () => {
     await shell.openPath(app.getPath('userData'))
   })
@@ -174,6 +182,22 @@ function registerIpc(): void {
     assistant.invalidateGuides()
     return st
   })
+  handle('catalog:status', () => catalog.status())
+  handle('catalog:syncRecipes', () => catalog.syncRecipes())
+  handle('catalog:syncNames', () => catalog.syncNames())
+  handle('catalog:search', (q: unknown) => catalog.search(String(q ?? '')))
+  handle('catalog:names', () => catalog.names())
+  handle('catalog:discover', (start: unknown, buy: unknown, opts: unknown) =>
+    catalog.runDiscovery(
+      String(start ?? ''),
+      buy === true,
+      (opts ?? {}) as { showLocked?: boolean; gatherRate?: number; skill?: string }
+    )
+  )
+  handle('catalog:skills', () => catalog.skills())
+  handle('catalog:bySkill', (skill: unknown, buy: unknown) =>
+    catalog.bySkill(String(skill ?? ''), buy === true)
+  )
   handle('guides:list', (q: unknown) => listGuides(String(q ?? '')))
   handle('guides:get', (key: unknown) => getGuide(String(key ?? '')))
 
@@ -240,6 +264,8 @@ function registerIpc(): void {
   })
 }
 
+let catalogTimer: NodeJS.Timeout | null = null
+
 function today(): string {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -273,11 +299,15 @@ if (!app.requestSingleInstanceLock()) {
       () => loadSettings().priceRefreshMin,
       (channel) => win?.webContents.send(channel)
     )
+    catalog.setNotify((channel) => win?.webContents.send(channel))
+    setTimeout(() => catalog.scheduledSync(), 5000)
+    catalogTimer = setInterval(() => catalog.scheduledSync(), 3_600_000)
   })
 
   app.on('window-all-closed', () => app.quit())
   app.on('will-quit', () => {
     market.stopScheduler()
+    if (catalogTimer) clearInterval(catalogTimer)
     closeDb()
   })
 }

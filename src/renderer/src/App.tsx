@@ -12,6 +12,8 @@ import { useBossAlerts } from './components/Boss'
 import { Registros } from './pages/Registros'
 import { useRunActions } from './lib/runs'
 import { Configuracoes } from './pages/Configuracoes'
+import { Conta } from './pages/Conta'
+import { useSettings } from './lib/settings'
 
 const VIEWS: Record<PageId, () => React.JSX.Element> = {
   painel: Painel,
@@ -19,6 +21,7 @@ const VIEWS: Record<PageId, () => React.JSX.Element> = {
   farms: Farms,
   registros: Registros,
   assistente: Assistente,
+  conta: Conta,
   configuracoes: Configuracoes
 }
 
@@ -28,6 +31,7 @@ export default function App() {
   const [page, setPage] = useState<PageId>(fromHash)
   const [help, setHelp] = useState(false)
   const { openNew } = useRunActions()
+  const { settings } = useSettings()
   useBossAlerts()
   const mainRef = useRef<HTMLElement>(null)
   const def = pageById(page)
@@ -87,13 +91,13 @@ export default function App() {
             <BrandMark />
             <div>
               <b>RuneProjectLearn</b>
-              <span>RuneScape 3</span>
+              <span>{settings.profile.name || 'RuneScape 3'}</span>
             </div>
           </div>
           <nav className="nav">
-            {PAGES.map((p, i) => (
+            {PAGES.map((p) => (
               <div key={p.id}>
-                {i === PAGES.length - 1 && <div className="nav-sep" role="separator" />}
+                {p.id === 'conta' && <div className="nav-sep" role="separator" />}
                 <button
                   className="nav-btn"
                   aria-current={p.id === page ? 'page' : undefined}

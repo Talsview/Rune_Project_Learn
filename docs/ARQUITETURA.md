@@ -30,6 +30,26 @@ Registro das decisões técnicas do RuneProjectLearn. Toda mudança de decisão 
 | 22 | 2026-12-13 | A IA devolve farms num bloco ` ```rplfarm ` (mesmo formato do `.rplfarm`, sem ids); o app valida, calcula e só salva com clique do usuário, com Desfazer | A IA nunca altera dados sozinha |
 | 23 | 2026-12-13 | **Nenhuma repetição automática** de pedidos à IA | No plano grátis, falhas também contam no limite diário |
 | 24 | 2026-12-13 | **Exemplos aprovados** (pedido → farm aceito) guardados só se o usuário ligar, exportáveis em JSONL | Base para treinar um modelo próprio no futuro, com consentimento |
+| 25 | 2026-12-13 | Farm em **cadeia** (ação → produtos → destino: vender, XP, processar, guardar) é o modo principal; a planilha de células foi descartada | O jogador pensa em processos (osso vira XP, tora vira flecha), não em células |
+| 26 | 2026-12-13 | A cadeia é guardada em `farm.chain` e **compilada** para o farm de fórmulas (1 run = 1 hora de ação + tempo de processamento) | Painel, Registros, Assistente e exportação continuam funcionando sem mudança |
+| 27 | 2026-12-13 | **Receitas da wiki** (bucket `recipe`) guardadas no SQLite e lidas em memória; a descoberta percorre até 4 etapas e 120 caminhos | Mostra todas as variações de um item, offline, em milissegundos |
+| 28 | 2026-12-13 | ~~Na descoberta, os preços que faltam são buscados na hora~~ (substituída pela 32) | — |
+| 29 | 2026-12-13 | O app guarda sempre o nome em inglês e exibe/busca também em português (fonte: decisão 35) | Busca nos dois idiomas sem quebrar preços, guias e receitas, que usam o inglês |
+| 30 | 2026-12-13 | Sessão de farm em cadeia guarda **produto por produto** (`runs.items_json`), e o estimado da sessão conta o tempo de processamento | Comparar real × estimado por item e calcular a média real de ações por hora |
+| 31 | 2026-12-13 | O editor de fórmulas fica como **modo avançado** (farms antigos e quem quiser fórmulas) | Ninguém perde farms já montados |
+| 32 | 2026-12-14 | Preços da **API em tempo real** (`prices.runescape.wiki/api/v2/rs`: `/mapping`, `/latest`, `/1h`), todos os itens em 3 consultas; preço guia (Weird Gloop) só como reserva e para o histórico | O preço guia atrasa em relação ao jogo; o tempo real vem das negociações enviadas pela Jagex e traz volume |
+| 33 | 2026-12-14 | Modo de preço **Rápido** (padrão) ou **Paciente**; o que se vende usa o lado de venda e o que se compra, o de compra | Conta realista por padrão |
+| 34 | 2026-12-14 | Recomendações por **lucro por hora**: quantas por hora = menor entre tempo da receita, limite de compra (÷4 h) e o que o mercado negocia por hora (média do dia); só entra o que tem nível e liquidez (negocia por dia pelo menos o que você faria em 1 h; sem dados de venda = não recomendado) | O item mais caro não é a melhor farm; tempo e demanda decidem |
+| 35 | 2026-12-14 | (substituída pela 41) Nomes em português do **catálogo oficial do Mercado Geral** (`secure.runescape.com/m=itemdb_rs/l=3`), por id, consultado devagar (~1 por segundo) uma vez por mês | É o nome que o jogador vê no jogo em português; a wiki em português não serve como fonte |
+| 36 | 2026-12-14 | Tempo de banco e deslocamento **não** é estimado: vem da média das sessões registradas | Varia demais para um valor padrão |
+| 38 | 2026-12-14 | Recomendação por habilidade parte dos **guias de dinheiro da wiki** (o que a comunidade faz), recalculados com os preços do app e filtrados pelos requisitos (exigidos, alternativos “ou”, recomendados, nível de combate); as receitas complementam | Só receitas deixava de fora coleta, suporte e combate e não refletia os métodos reais |
+| 39 | 2026-12-14 | Habilidades em 4 grupos (Produção, Coleta, Suporte, Combate), cada um recomendado do seu jeito; coleta mostra quanto rende processar o que foi coletado | Coletar e produzir são decisões diferentes; combate (lugares de monstros) fica para uma próxima versão |
+| 40 | 2026-12-14 | “Mais fácil e quase o mesmo”: opção com ≥ 75% do lucro do melhor e 10 níveis a menos ou menos esforço; lucro alto nunca é penalizado | O item mais difícil nem sempre é o melhor caminho |
+| 41 | 2026-12-14 | Nomes em português da **tabela de traduções da wiki** (`Module:Translations/items`, por id); substitui o catálogo oficial | Par inglês ↔ português do próprio jogo, em 2 consultas em vez de milhares |
+| 42 | 2026-12-14 | Níveis importados dos **Recordes oficiais** (`m=hiscore/index_lite.ws?player=`), só pelo nome; tipo de conta continua manual | O RuneMetrics foi desligado em 10/11/2026; os Recordes são públicos e não pedem login; não informam se a conta é de membro |
+| 43 | 2026-12-14 | Perfil do jogador vira a tela **Minha conta** | O perfil serve a todo o app (Descobrir, recomendações, IA), não só ao Assistente |
+| 44 | 2026-12-14 | OpenRouter: 429 lido pelo corpo do erro (por dia, por minuto ou provedor) e pedido com `models` (escolhido + 2 grátis de outros provedores) | Modelos grátis populares ficam sobrecarregados no provedor; o fallback do próprio OpenRouter resolve em um pedido só |
+| 37 | 2026-12-14 | **Liquidez = negociados por dia**: o volume de cada hora (`/1h?timestamp=`) fica em `vol_hourly` e `prices.vol_d` é a soma das últimas 24 h (projetada enquanto houver menos horas) | Uma hora só oscila demais; o jogador pensa em “quanto vende por dia” |
 
 ## Camadas
 
@@ -103,6 +123,12 @@ Rune_Project_Learn/
 | `sync_state` | última atualização e último erro de cada fonte — **v0.4** |
 | `settings` (arquivo `preferencias.json`) | tema, tamanho da fonte, intervalo de atualização dos preços, boss sazonal; assistente (provedor, modelo, envio dos registros, guardar exemplos) e perfil do jogador (membro, níveis) — **v0.6** |
 | `ai_examples` | exemplos aprovados do assistente (pedido, farm aceito, modelo) — **v0.6**, só com a opção ligada |
+| `recipes` | receitas de produção da wiki, já normalizadas (produto, materiais, XP, ticks) — **v0.7** |
+| `item_names` | nome em inglês → nome em português — **v0.7** |
+| `runs.items_json` | sessão de farm em cadeia: ações, produto por produto e XP — **v0.7** |
+| `items` | lista oficial de itens: id, nome, limite de compra, membros — **v0.7** |
+| `prices.high/low/vol_h` | compra imediata, venda imediata e negociados na última hora — **v0.7** |
+| `prices.vol_d`, `vol_hourly` | negociados por dia (soma das últimas 24 h) e o volume de cada hora — **v0.7** |
 
 O banco fica em `runeprojectlearn.db` na pasta de dados do app. As migrations ficam em `src/main/db/migrations.ts` e a versão aplicada em `PRAGMA user_version`; uma migration publicada nunca é alterada, só se cria uma nova.
 
@@ -116,6 +142,9 @@ A chave da IA **não** fica no banco: é guardada criptografada com `safeStorage
 | Limites de compra | Uma vez por semana | `runescape.wiki/w/Module:GELimits/data.json?action=raw` |
 | Guias de dinheiro | Uma vez por semana (ou ao pedir) | `runescape.wiki/api.php?action=bucket` com `bucket('money_making_guide')` |
 | MediaWiki da RuneScape Wiki | Sugestões de nomes de itens | `runescape.wiki/api.php?action=query&list=prefixsearch` (namespace Exchange) |
+| Receitas | Descobrir o que vale a pena (baixa sozinho na 1ª vez; depois toda semana) | `runescape.wiki/api.php?action=bucket` com `bucket('recipe')` |
+| Preços em tempo real | Preço de compra e de venda e volume por hora de todos os itens; lista oficial de itens e limites | `prices.runescape.wiki/api/v2/rs` (`/mapping`, `/latest`, `/1h`) |
+| Nomes em português | Busca e exibição em português (1ª vez e depois todo mês) | `secure.runescape.com/m=itemdb_rs/l=3/api/catalogue` (`category.json`, `items.json`) |
 | OpenRouter | Assistente | `openrouter.ai/api/v1/chat/completions` (formato OpenAI), `/key` (uso do plano grátis) e `/models` (lista de modelos gratuitos) |
 
 Regras: enviar `User-Agent` identificando o app, agrupar itens numa só requisição, atualizar preços no máximo a cada 5 minutos (padrão 10; configurável), histórico no máximo a cada 6 h por item, limites e guias uma vez por semana. Sem internet, o app usa os dados guardados e mostra a data deles.

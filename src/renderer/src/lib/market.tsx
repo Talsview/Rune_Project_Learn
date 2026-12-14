@@ -1,6 +1,7 @@
 // Estado do Mercado compartilhado por todas as telas (preços, itens acompanhados, status).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { MarketState, PriceInfo } from '@shared/market'
+import { sidePrices, type MarketState, type PriceInfo } from '@shared/market'
+import { useSettings } from './settings'
 import type { MarketLookup } from '@shared/farms'
 
 interface Ctx {
@@ -43,13 +44,17 @@ export function MarketProvider({ children }: { children: ReactNode }) {
   }, [load])
 
   const map = useMemo(() => new Map((state?.prices ?? []).map((p) => [p.name.toLowerCase(), p])), [state])
+  const { settings } = useSettings()
+  const mode = settings.priceMode
   const byName = useCallback((name: string) => map.get(name.trim().toLowerCase()), [map])
   const lookup = useCallback<MarketLookup>(
     (name) => {
       const p = map.get(name.trim().toLowerCase())
-      return p ? { price: p.price, limit: p.limit } : undefined
+      if (!p) return undefined
+      const { buy, sell } = sidePrices(p, mode)
+      return { price: sell, limit: p.limit, buy, sell, volD: p.volD }
     },
-    [map]
+    [map, mode]
   )
 
   const refresh = useCallback(async () => {

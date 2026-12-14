@@ -28,6 +28,39 @@ export interface RunInput {
   skill: string | null
   xp: number | null
   note: string | null
+  /** Sessão de um farm em cadeia: quantas ações, o que foi obtido por produto e o XP. */
+  items?: RunItems | null
+}
+
+export interface RunItems {
+  actions: number | null
+  rows: { wikiName: string; label: string; dest: string; expected: number; got: number }[]
+  xp: { skill: string; amount: number }[]
+}
+
+export function sanitizeRunItems(raw: unknown): RunItems | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const num = (v: unknown) => {
+    const n = Number(v)
+    return Number.isFinite(n) && n >= 0 ? Math.min(n, 1e12) : 0
+  }
+  const str = (v: unknown, m = 120) => (typeof v === 'string' ? v.slice(0, m) : '')
+  const rows = (Array.isArray(o.rows) ? o.rows : []).slice(0, 60).map((r) => {
+    const x = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+    return {
+      wikiName: str(x.wikiName),
+      label: str(x.label),
+      dest: str(x.dest, 20),
+      expected: num(x.expected),
+      got: num(x.got)
+    }
+  })
+  const xp = (Array.isArray(o.xp) ? o.xp : []).slice(0, 30).map((r) => {
+    const x = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+    return { skill: str(x.skill, 60), amount: num(x.amount) }
+  })
+  return { actions: o.actions === null || o.actions === undefined ? null : num(o.actions), rows, xp }
 }
 
 /** Registro gravado no banco. */
@@ -98,14 +131,14 @@ export const SKILLS = [
   'Artesanato',
   'Ataque',
   'Caça',
-  'Combate à distância',
-  'Constituição',
+  'Combate à Distância',
+  'Condição física',
   'Construção',
   'Corte de lenha',
   'Criação de runas',
   'Culinária',
   'Defesa',
-  'Adivinhação',
+  'Divinação',
   'Dungeon',
   'Evocação',
   'Extermínio',

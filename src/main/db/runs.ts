@@ -5,6 +5,7 @@ import {
   KIND_LABELS,
   RUN_KINDS,
   validateRun,
+  sanitizeRunItems,
   type Run,
   type RunFilter,
   type RunInput
@@ -24,6 +25,7 @@ interface Row {
   skill: string | null
   xp: number | null
   note: string | null
+  items_json: string | null
   created_at: string
   updated_at: string
 }
@@ -42,9 +44,18 @@ const toRun = (r: Row): Run => ({
   skill: r.skill,
   xp: r.xp,
   note: r.note,
+  items: r.items_json ? sanitizeRunItems(safeJson(r.items_json)) : null,
   createdAt: r.created_at,
   updatedAt: r.updated_at
 })
+
+const safeJson = (s: string): unknown => {
+  try {
+    return JSON.parse(s)
+  } catch {
+    return null
+  }
+}
 
 const emptyToNull = (s: unknown): string | null => {
   const t = typeof s === 'string' ? s.trim() : ''
@@ -67,7 +78,8 @@ function normalize(input: RunInput): RunInput {
     cost: Math.round(Number(input?.cost) || 0),
     skill: emptyToNull(input?.skill),
     xp: intOrNull(input?.xp),
-    note: emptyToNull(input?.note)
+    note: emptyToNull(input?.note),
+    items: sanitizeRunItems(input?.items)
   }
   const errors = validateRun(r)
   const first = Object.values(errors)[0]
@@ -121,8 +133,8 @@ export function createRun(input: RunInput): Run {
   const now = new Date().toISOString()
   getDb()
     .prepare(
-      `INSERT INTO runs (id, date, start_time, end_time, kind, title, farm_id, qty, value, cost, skill, xp, note, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO runs (id, date, start_time, end_time, kind, title, farm_id, qty, value, cost, skill, xp, note, items_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -138,6 +150,7 @@ export function createRun(input: RunInput): Run {
       r.skill,
       r.xp,
       r.note,
+      r.items ? JSON.stringify(r.items) : null,
       now,
       now
     )
@@ -149,7 +162,7 @@ export function updateRun(id: string, input: RunInput): Run {
   const res = getDb()
     .prepare(
       `UPDATE runs SET date = ?, start_time = ?, end_time = ?, kind = ?, title = ?, qty = ?, value = ?, cost = ?,
-         skill = ?, xp = ?, note = ?, updated_at = ?
+         skill = ?, xp = ?, note = ?, items_json = COALESCE(?, items_json), updated_at = ?
        WHERE id = ? AND deleted_at IS NULL`
     )
     .run(
@@ -164,6 +177,7 @@ export function updateRun(id: string, input: RunInput): Run {
       r.skill,
       r.xp,
       r.note,
+      r.items ? JSON.stringify(r.items) : null,
       new Date().toISOString(),
       String(id)
     )

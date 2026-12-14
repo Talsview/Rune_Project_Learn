@@ -4,8 +4,16 @@ import { app } from 'electron'
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { sanitizeBoss } from '../shared/boss'
+import { PRICE_MODES, type PriceMode } from '../shared/market'
 import { sanitizeAssistant, sanitizeProfile } from '../shared/assistant'
-import { DEFAULT_SETTINGS, REFRESH_OPTIONS, type RefreshMinutes, type Settings } from '../shared/types'
+import {
+  DEFAULT_SETTINGS,
+  ITEM_NAME_MODES,
+  REFRESH_OPTIONS,
+  type ItemNameMode,
+  type RefreshMinutes,
+  type Settings
+} from '../shared/types'
 
 const file = (): string => join(app.getPath('userData'), 'preferencias.json')
 
@@ -18,6 +26,9 @@ function sanitize(input: Partial<Settings>): Partial<Settings> {
   if (input.boss !== undefined) out.boss = sanitizeBoss(input.boss)
   if (input.assistant !== undefined) out.assistant = sanitizeAssistant(input.assistant)
   if (input.profile !== undefined) out.profile = sanitizeProfile(input.profile)
+  if (ITEM_NAME_MODES.includes(input.itemNames as ItemNameMode))
+    out.itemNames = input.itemNames as ItemNameMode
+  if (PRICE_MODES.includes(input.priceMode as PriceMode)) out.priceMode = input.priceMode as PriceMode
   return out
 }
 
