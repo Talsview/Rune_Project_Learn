@@ -8,6 +8,7 @@ import { ToastProvider } from './components/Toast'
 import { RunDialogProvider } from './lib/runs'
 import { MarketProvider } from './lib/market'
 import { AssistantProvider } from './lib/assistant'
+import { ItemNamesProvider } from './lib/items'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -16,7 +17,9 @@ createRoot(document.getElementById('root')!).render(
         <MarketProvider>
           <RunDialogProvider>
             <AssistantProvider>
-              <App />
+              <ItemNamesProvider>
+                <App />
+              </ItemNamesProvider>
             </AssistantProvider>
           </RunDialogProvider>
         </MarketProvider>

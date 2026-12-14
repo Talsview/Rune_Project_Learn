@@ -56,6 +56,13 @@ export function MarketStatus() {
 }
 
 /** Campo de nome de item com sugestões da RuneScape Wiki (reconhecer em vez de lembrar). */
+const norm = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+
 export function WikiItemInput({
   value,
   onChange,
@@ -71,7 +78,7 @@ export function WikiItemInput({
 }) {
   const autoId = useId()
   const listId = autoId + '-list'
-  const [options, setOptions] = useState<string[]>([])
+  const [options, setOptions] = useState<{ value: string; label: string }[]>([])
   const seq = useRef(0)
 
   useEffect(() => {
@@ -80,12 +87,15 @@ export function WikiItemInput({
     const my = ++seq.current
     const t = setTimeout(async () => {
       try {
-        const r = await window.rpl.market.search(q)
-        if (my === seq.current) setOptions(r)
+        // primeiro o dicionário local (português e inglês); sem ele, a busca da wiki
+        const hits = await window.rpl.catalog.search(q)
+        let opts = hits.map((h) => ({ value: h.en, label: h.pt ?? '' }))
+        if (!opts.length) opts = (await window.rpl.market.search(q)).map((n) => ({ value: n, label: '' }))
+        if (my === seq.current) setOptions(opts)
       } catch {
         /* sem internet: sem sugestões */
       }
-    }, 300)
+    }, 250)
     return () => clearTimeout(t)
   }, [value])
 
@@ -95,6 +105,13 @@ export function WikiItemInput({
         id={idProp}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={() => {
+          // digitou o nome em português: troca pelo nome da wiki (inglês), que é o que o app usa
+          const t = norm(value)
+          if (!t || options.some((o) => norm(o.value) === t)) return
+          const hit = options.find((o) => o.label && norm(o.label) === t)
+          if (hit) onChange(hit.value)
+        }}
         list={listId}
         placeholder={placeholder}
         autoComplete="off"
@@ -103,7 +120,7 @@ export function WikiItemInput({
       />
       <datalist id={listId}>
         {options.map((o) => (
-          <option key={o} value={o} />
+          <option key={o.value} value={o.value} label={o.label || undefined} />
         ))}
       </datalist>
     </>

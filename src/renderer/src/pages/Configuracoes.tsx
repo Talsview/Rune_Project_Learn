@@ -28,12 +28,40 @@ import { useToast } from '@renderer/components/Toast'
 import { KeySetup, usageText } from '@renderer/components/AssistantParts'
 import { useAssistant } from '@renderer/lib/assistant'
 import type { AiModel, AiProvider } from '@shared/assistant'
+import type { CatalogStatus, ItemNameMode } from '@shared/types'
 
 export function Configuracoes() {
   const { settings, update } = useSettings()
   const toast = useToast()
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [guides, setGuides] = useState<GuideStatus | null>(null)
+  const [catalog, setCatalog] = useState<CatalogStatus | null>(null)
+
+  useEffect(() => {
+    if (!window.rpl) return
+    const load = () =>
+      window.rpl.catalog
+        .status()
+        .then(setCatalog)
+        .catch(() => {})
+    void load()
+    return window.rpl.catalog.onUpdated(() => void load())
+  }, [])
+
+  const syncCatalog = async (what: 'recipes' | 'names') => {
+    const s =
+      what === 'recipes' ? await window.rpl.catalog.syncRecipes() : await window.rpl.catalog.syncNames()
+    setCatalog(s)
+    const part = s[what]
+    if (part.error) toast('Não consegui atualizar: ' + part.error, { type: 'err', timeout: 9000 })
+    else
+      toast(
+        what === 'recipes'
+          ? `${part.count} receitas atualizadas.`
+          : `${part.count} nomes em português atualizados.`,
+        { type: 'ok' }
+      )
+  }
 
   useEffect(() => {
     window.rpl
@@ -109,6 +137,24 @@ export function Configuracoes() {
             ]}
           />
         </div>
+        <div className="settings-row">
+          <div>
+            <b>Nomes dos itens</b>
+            <p className="muted small" style={{ margin: 0 }}>
+              A busca sempre aceita os dois idiomas. Item sem tradução aparece em inglês.
+            </p>
+          </div>
+          <Segmented<ItemNameMode>
+            label="Idioma dos nomes dos itens"
+            value={settings.itemNames}
+            onChange={(itemNames) => update({ itemNames })}
+            options={[
+              { value: 'pt', label: 'Português' },
+              { value: 'en', label: 'Inglês' },
+              { value: 'both', label: 'Os dois' }
+            ]}
+          />
+        </div>
       </Card>
 
       <Card title="Mercado e RuneScape Wiki">
@@ -144,8 +190,51 @@ export function Configuracoes() {
             {guides?.running ? 'Baixando…' : guides?.count ? 'Atualizar guias' : 'Baixar guias'}
           </Button>
         </div>
+        <div className="settings-row">
+          <div>
+            <b>Receitas de produção</b>
+            <p className="muted small" style={{ margin: 0 }}>
+              {catalog?.recipes.count
+                ? `${catalog.recipes.count.toLocaleString('pt-BR')} receitas · atualizadas ${timeAgo(catalog.recipes.updatedAt)} (toda semana). Usadas no “Descobrir o que vale a pena”.`
+                : 'Ainda não baixadas. O app baixa sozinho ao abrir, se houver internet.'}
+              {catalog?.recipes.error && (
+                <span className="field-error"> Último erro: {catalog.recipes.error}</span>
+              )}
+            </p>
+          </div>
+          <Button
+            icon={BookOpen}
+            onClick={() => void syncCatalog('recipes')}
+            disabled={catalog?.recipes.running}
+          >
+            {catalog?.recipes.running ? 'Baixando…' : catalog?.recipes.count ? 'Atualizar' : 'Baixar'}
+          </Button>
+        </div>
+        <div className="settings-row">
+          <div>
+            <b>Nomes em português</b>
+            <p className="muted small" style={{ margin: 0 }}>
+              {catalog?.names.count
+                ? `${catalog.names.count.toLocaleString('pt-BR')} nomes · atualizados ${timeAgo(catalog.names.updatedAt)} (todo mês). Vêm da tabela de traduções da RuneScape Wiki: cada item em inglês ligado ao nome do jogo em português, pelo id.`
+                : 'Ainda não baixados (leva alguns segundos). Sem eles, os itens aparecem em inglês.'}
+              {catalog?.names.running && catalog.names.progress != null && (
+                <span> Baixando… {catalog.names.progress}%</span>
+              )}
+              {catalog?.names.error && (
+                <span className="field-error"> Último erro: {catalog.names.error}</span>
+              )}
+            </p>
+          </div>
+          <Button icon={BookOpen} onClick={() => void syncCatalog('names')} disabled={catalog?.names.running}>
+            {catalog?.names.running
+              ? `Baixando… ${catalog.names.progress ?? 0}%`
+              : catalog?.names.count
+                ? 'Atualizar'
+                : 'Baixar'}
+          </Button>
+        </div>
         <p className="muted small" style={{ margin: '10px 0 0' }}>
-          Preços, limites de compra e guias vêm da{' '}
+          Preços, limites de compra, guias, receitas e nomes em português vêm da{' '}
           <a
             href="#"
             onClick={(e) => (e.preventDefault(), void window.rpl.openLink('https://runescape.wiki'))}

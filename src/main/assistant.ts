@@ -1,6 +1,7 @@
 // Assistente no processo principal: monta o contexto com os dados locais e conversa com o OpenRouter.
 import {
   buildSystemPrompt,
+  fallbackModels,
   pickDefaultModel,
   recommend,
   summarizeRuns,
@@ -163,11 +164,15 @@ export async function chat(req: ChatRequest): Promise<ChatReply> {
   const id = String(req.id || Math.random())
   inflight.set(id, ctrl)
   try {
+    const backups = await models()
+      .then((list) => fallbackModels(list, model))
+      .catch(() => [] as string[])
     const r = await openrouter.chat(
       key,
       model,
       [{ role: 'system', content: system }, ...history],
-      ctrl.signal
+      ctrl.signal,
+      backups
     )
     return {
       content: r.content,

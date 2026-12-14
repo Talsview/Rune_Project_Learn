@@ -1,5 +1,5 @@
 // Assistente: conversa com a IA (OpenRouter, chave do próprio usuário), recomendações calculadas
-// pelo app a partir dos guias da wiki (funciona sem IA) e o perfil do jogador.
+// pelo app a partir dos guias da wiki (funciona sem IA). O perfil do jogador fica em Minha conta.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
@@ -12,17 +12,9 @@ import {
   Search,
   Send,
   Square,
-  UserRound,
   X
 } from 'lucide-react'
-import {
-  RS3_SKILLS,
-  filledLevels,
-  skillPt,
-  splitReply,
-  type PlayerProfile,
-  type Recommendation
-} from '@shared/assistant'
+import { filledLevels, skillPt, splitReply, type Recommendation } from '@shared/assistant'
 import { mmgToFarm } from '@shared/mmg'
 import { wikiPageUrl, type GuideStatus } from '@shared/market'
 import { Button, Card, EmptyState, Segmented } from '@renderer/components/ui'
@@ -34,7 +26,7 @@ import { useFarms } from '@renderer/lib/farms'
 import { openFarmDraft } from './Farms'
 import { gp } from '@renderer/lib/format'
 
-type Tab = 'chat' | 'recs' | 'profile'
+type Tab = 'chat' | 'recs'
 
 export function Assistente() {
   const { settings } = useSettings()
@@ -49,14 +41,12 @@ export function Assistente() {
           onChange={setTab}
           options={[
             { value: 'chat', label: 'Conversa', icon: Bot },
-            { value: 'recs', label: 'Recomendações', icon: Compass },
-            { value: 'profile', label: 'Meu perfil', icon: UserRound }
+            { value: 'recs', label: 'Recomendações', icon: Compass }
           ]}
         />
       </div>
       {tab === 'chat' && <Chat />}
-      {tab === 'recs' && <Recommendations onProfile={() => setTab('profile')} />}
-      {tab === 'profile' && <Profile />}
+      {tab === 'recs' && <Recommendations onProfile={() => (location.hash = 'conta')} />}
     </div>
   )
 }
@@ -366,9 +356,9 @@ function Recommendations({ onProfile }: { onProfile: () => void }) {
       </div>
       {levels === 0 && (
         <p className="muted small">
-          Preencha seus níveis em{' '}
+          Importe ou preencha seus níveis em{' '}
           <a href="#" onClick={(e) => (e.preventDefault(), onProfile())}>
-            Meu perfil
+            Minha conta
           </a>{' '}
           para ver só o que você já consegue fazer.
         </p>
@@ -428,69 +418,6 @@ function Recommendations({ onProfile }: { onProfile: () => void }) {
         Lucros calculados pela RuneScape Wiki (licença Creative Commons). Ao criar o farm, o app recalcula com
         os preços atuais do Mercado.
       </p>
-    </Card>
-  )
-}
-
-// ---------------- perfil ----------------
-
-function Profile() {
-  const { settings, update } = useSettings()
-  const [draft, setDraft] = useState<Record<string, string>>(() =>
-    Object.fromEntries(Object.entries(settings.profile.levels).map(([k, v]) => [k, String(v)]))
-  )
-
-  const commit = (next: Record<string, string>, members = settings.profile.members) => {
-    const levels: PlayerProfile['levels'] = {}
-    for (const s of RS3_SKILLS) {
-      const v = Math.floor(Number(next[s.id]))
-      if (next[s.id] && Number.isFinite(v) && v >= 1) levels[s.id] = Math.min(v, s.max)
-    }
-    void update({ profile: { members, levels } })
-  }
-
-  const total = RS3_SKILLS.reduce((sum, s) => sum + (settings.profile.levels[s.id] ?? 0), 0)
-
-  return (
-    <Card title="Meu perfil">
-      <div className="settings-row">
-        <div>
-          <b>Tipo de conta</b>
-          <p className="muted small" style={{ margin: 0 }}>
-            Contas grátis só recebem métodos para não membros.
-          </p>
-        </div>
-        <Segmented<'m' | 'f'>
-          label="Tipo de conta"
-          value={settings.profile.members ? 'm' : 'f'}
-          onChange={(v) => commit(draft, v === 'm')}
-          options={[
-            { value: 'm', label: 'Membro' },
-            { value: 'f', label: 'Grátis' }
-          ]}
-        />
-      </div>
-      <p className="muted small">
-        Digite seus níveis (deixe em branco o que não quiser informar). Eles ficam só no seu computador e
-        ajudam as recomendações e a IA. Nível total informado: <b className="num">{total}</b>.
-      </p>
-      <div className="skills-grid">
-        {RS3_SKILLS.map((s) => (
-          <label key={s.id} className="skill-field">
-            <span>{s.pt}</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={s.max}
-              value={draft[s.id] ?? ''}
-              placeholder="—"
-              onChange={(e) => setDraft((d) => ({ ...d, [s.id]: e.target.value }))}
-              onBlur={() => commit(draft)}
-            />
-          </label>
-        ))}
-      </div>
     </Card>
   )
 }

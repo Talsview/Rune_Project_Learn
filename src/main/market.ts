@@ -28,21 +28,36 @@ export async function refreshPrices(): Promise<MarketState> {
   pricesRunning = true
   notify('market:updated')
   try {
-    const names = repo.trackedNames()
-    if (names.length) {
-      const got = await wiki.fetchLatest(names)
-      repo.savePrices(got)
-    }
-    repo.setSync('prices', true)
-    // limites de compra mudam pouco: uma vez por semana
-    if (olderThan(repo.getSync('limits').updatedAt, 7 * DAY)) {
+    // lista oficial de itens (id, nome, limite): uma vez por dia
+    let items = repo.loadItems()
+    if (!items.length || olderThan(repo.getSync('mapping').updatedAt, DAY)) {
       try {
-        repo.saveLimits(await wiki.fetchLimits())
-        repo.setSync('limits', true)
+        items = await wiki.fetchRtMapping()
+        if (items.length > 100) {
+          repo.saveItems(items)
+          repo.setSync('mapping', true)
+        }
       } catch (e) {
-        repo.setSync('limits', false, (e as Error).message)
+        repo.setSync('mapping', false, (e as Error).message)
+        if (!items.length) items = repo.loadItems()
       }
     }
+    // preços reais de todos os itens (3 consultas, não importa quantos itens)
+    const tracked = repo.trackedNames()
+    const trackedSet = new Set(tracked.map((n) => n.toLowerCase()))
+    const got = items.length ? await wiki.fetchRtPrices(items) : []
+    repo.savePrices(got, trackedSet)
+    // itens acompanhados sem negociação recente: preço guia da Jagex como reserva
+    const have = new Set(got.map((p) => p.name.toLowerCase()))
+    const missing = tracked.filter((n) => !have.has(n.toLowerCase()))
+    if (missing.length)
+      try {
+        repo.savePrices(await wiki.fetchLatest(missing))
+      } catch {
+        /* alguns nomes podem não existir no Mercado */
+      }
+    await refreshDailyVolumes()
+    repo.setSync('prices', true)
   } catch (e) {
     repo.setSync('prices', false, (e as Error).message)
   } finally {
@@ -110,4 +125,25 @@ export function startScheduler(getMinutes: () => number, onNotify: typeof notify
 export function stopScheduler(): void {
   if (timer) clearInterval(timer)
   timer = null
+}
+
+/**
+ * Liquidez por dia: guarda o volume de cada hora (todas as horas das últimas 24 que faltam,
+ * no máximo 24 consultas na primeira vez; depois 1 por hora) e soma.
+ */
+async function refreshDailyVolumes(): Promise<void> {
+  const now = Math.floor(Date.now() / 1000)
+  const lastFull = Math.floor(now / 3600) * 3600 - 3600
+  const have = repo.storedHours()
+  for (let i = 0; i < 24; i++) {
+    const ts = lastFull - i * 3600
+    if (have.has(ts)) continue
+    try {
+      const h = await wiki.fetchRtHour(ts)
+      repo.saveHour(ts, h.vols)
+    } catch {
+      break // sem internet ou hora indisponível: tenta de novo na próxima atualização
+    }
+  }
+  repo.updateDailyVolumes(now)
 }

@@ -2,6 +2,7 @@
 import { evaluateCells, type Cell } from './formulas/engine'
 import { geTax, type Value } from './formulas/functions'
 import { FUNCTION_NAMES } from './formulas/functions'
+import { sanitizeChain, type ChainSpec } from './chain'
 
 export const FARM_CATEGORIES = [
   'combat',
@@ -108,6 +109,8 @@ export interface Farm {
   formulas: FarmFormula[]
   origin: 'manual' | 'template' | 'import' | 'wiki' | 'ai'
   wikiPage: string
+  /** Farm em cadeia (modo simples). Quando existe, itens e XP são gerados a partir dele. */
+  chain?: ChainSpec | null
   createdAt: string
   updatedAt: string
 }
@@ -236,7 +239,18 @@ const probability = (v: Value): string | undefined =>
     : 'A chance precisa ficar entre 0 e 1. Use CHANCE(1; 500).'
 
 /** Preço e limite de compra de um item no Mercado (nome da wiki). */
-export type MarketLookup = (wikiName: string) => { price: number; limit: number | null } | undefined
+export type MarketLookup = (wikiName: string) =>
+  | {
+      price: number
+      limit: number | null
+      /** Preço para comprar (no modo escolhido). */
+      buy?: number
+      /** Preço para vender (no modo escolhido). */
+      sell?: number
+      /** Negociados por dia. */
+      volD?: number | null
+    }
+  | undefined
 
 /** De onde vem o preço de um item: digitado, do Mercado ou nenhum. */
 export function priceSource(it: FarmItem, market?: MarketLookup): 'fixed' | 'market' | 'none' {
@@ -314,7 +328,11 @@ export function evaluateFarm(farm: Farm, market?: MarketLookup): FarmEvaluation 
       expr: it.price,
       numeric: true,
       // preço vazio = preço do Mercado (se o item tiver nome da wiki e preço conhecido)
-      emptyAs: (it.wikiName.trim() && market?.(it.wikiName.trim())?.price) || 0,
+      emptyAs: (() => {
+        const m = it.wikiName.trim() ? market?.(it.wikiName.trim()) : undefined
+        if (!m) return 0
+        return (it.direction === 'in' ? m.buy : m.sell) ?? m.price
+      })(),
       check: nonNegative,
       priceOf: it.wikiName ? it.wikiName.toLowerCase() : undefined
     })
@@ -602,6 +620,7 @@ export function sanitizeFarm(raw: unknown, opts: { newId?: boolean } = {}): Farm
     })),
     origin: oneOf(o.origin, ['manual', 'template', 'import', 'wiki', 'ai'] as const, 'manual'),
     wikiPage: str(o.wikiPage, 300),
+    chain: sanitizeChain(o.chain),
     createdAt: typeof o.createdAt === 'string' ? o.createdAt : now,
     updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : now
   }

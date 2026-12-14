@@ -1,9 +1,11 @@
 // Mercado Geral: itens acompanhados, preços ao vivo, variação, limite de compra e histórico de 90 dias.
 import { useEffect, useMemo, useState } from 'react'
-import { ExternalLink, Plus, Trash2, TrendingUp, Calculator, RefreshCw } from 'lucide-react'
-import { priceChange, wikiExchangeUrl, type PricePoint } from '@shared/market'
-import { Button, Card, EmptyState, Field } from '@renderer/components/ui'
-import { ChangeBadge, PriceChart, WikiItemInput } from '@renderer/components/MarketParts'
+import { ExternalLink, Trash2, TrendingUp, Calculator, RefreshCw } from 'lucide-react'
+import { priceChange, wikiExchangeUrl, wikiPageUrl, type PricePoint } from '@shared/market'
+import { Button, Card, EmptyState } from '@renderer/components/ui'
+import { ChangeBadge, PriceChart } from '@renderer/components/MarketParts'
+import { ItemSearch } from '@renderer/components/ItemSearch'
+import { useItemNames } from '@renderer/lib/items'
 import { useToast } from '@renderer/components/Toast'
 import { timeAgo, useMarket } from '@renderer/lib/market'
 import { full, gp } from '@renderer/lib/format'
@@ -16,11 +18,12 @@ interface Row {
 
 export function Mercado() {
   const { state, byName, addWatch, removeWatch, refresh } = useMarket()
+  const { pt } = useItemNames()
   const toast = useToast()
-  const [name, setName] = useState('')
-  const [label, setLabel] = useState('')
-  const [nameErr, setNameErr] = useState('')
   const [adding, setAdding] = useState(false)
+  const [searchKey, setSearchKey] = useState(0)
+  /** Nome exibido: o que o usuário digitou, senão o nome em português da wiki, senão o inglês. */
+  const shown = (r: { name: string; label: string }) => r.label || pt(r.name) || r.name
   const [selected, setSelected] = useState<string | null>(null)
 
   const rows = useMemo<Row[]>(() => {
@@ -35,29 +38,20 @@ export function Mercado() {
 
   const current = selected && rows.some((r) => r.name === selected) ? selected : (rows[0]?.name ?? null)
 
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const n = name.trim()
-    if (!n) {
-      setNameErr('Digite o nome do item, em inglês, como na RuneScape Wiki.')
-      return
-    }
-    setNameErr('')
+  const add = async (en: string) => {
+    const n = en.trim()
+    if (!n) return
     setAdding(true)
     try {
-      await addWatch(n, label)
+      await addWatch(n, '')
       const p =
         byName(n) ??
         (await window.rpl.market.state()).prices.find((x) => x.name.toLowerCase() === n.toLowerCase())
-      if (!p)
-        toast(
-          `Adicionado, mas a wiki não devolveu preço para “${n}”. Confira o nome (maiúsculas e minúsculas contam).`,
-          { type: 'err', timeout: 9000 }
-        )
-      else toast(`“${label || n}” adicionado.`, { type: 'ok' })
+      const title = pt(n) ?? n
+      if (!p) toast(`Adicionado, mas ainda não há preço para “${title}”.`, { type: 'err', timeout: 9000 })
+      else toast(`“${title}” adicionado.`, { type: 'ok' })
       setSelected(n)
-      setName('')
-      setLabel('')
+      setSearchKey((k) => k + 1)
     } catch (err) {
       toast('Não foi possível adicionar: ' + (err as Error).message, { type: 'err' })
     } finally {
@@ -67,7 +61,7 @@ export function Mercado() {
 
   const remove = async (r: Row) => {
     await removeWatch(r.name)
-    toast(`“${r.label || r.name}” saiu da lista.`, {
+    toast(`“${shown(r)}” saiu da lista.`, {
       action: 'Desfazer',
       timeout: 8000,
       onAction: () => void addWatch(r.name, r.label)
@@ -79,35 +73,20 @@ export function Mercado() {
   return (
     <div className="page">
       <Card title="Acompanhar um item">
-        <form className="toolbar" onSubmit={add} noValidate>
-          <div className="field grow">
-            <Field
-              label="Item (nome em inglês, como na wiki)"
-              error={nameErr}
-              hint="Comece a digitar: as sugestões vêm da RuneScape Wiki."
-            >
-              <WikiItemInput
-                value={name}
-                onChange={setName}
-                placeholder="Ex.: Rune bar"
-                ariaInvalid={!!nameErr}
-              />
-            </Field>
-          </div>
-          <Field label="Nome em português (opcional)" hint=" ">
-            <input
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="Barra de runita"
-              maxLength={120}
-            />
-          </Field>
-          <div style={{ paddingBottom: 22 }}>
-            <Button variant="primary" type="submit" icon={Plus} disabled={adding}>
-              {adding ? 'Adicionando…' : 'Adicionar'}
-            </Button>
-          </div>
-        </form>
+        <div className="market-add">
+          <ItemSearch
+            key={searchKey}
+            label="Item"
+            value=""
+            placeholder={
+              adding ? 'Adicionando…' : 'Procure em português ou inglês (ex.: Barra de ferro ou Iron bar)'
+            }
+            onPick={(h) => void add(h.en)}
+          />
+          <p className="muted small" style={{ margin: '6px 0 0' }}>
+            Escolha na lista: o app guarda o item certo da wiki e mostra o nome em português e em inglês.
+          </p>
+        </div>
       </Card>
 
       {state.status.error && (
@@ -170,11 +149,24 @@ export function Mercado() {
                         aria-selected={current === r.name}
                       >
                         <td>
-                          <b>{r.label || r.name}</b>
+                          <b>{shown(r)}</b>
+                          <button
+                            type="button"
+                            className="wiki-link"
+                            title={`Abrir ${shown(r)} na RuneScape Wiki`}
+                            aria-label={`Abrir ${shown(r)} na RuneScape Wiki`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              window.rpl.openLink(wikiPageUrl(r.name))
+                            }}
+                            onKeyDown={(e) => e.stopPropagation()}
+                          >
+                            <ExternalLink size={14} aria-hidden="true" />
+                          </button>
                           <span className="sub">
-                            {r.label ? r.name : ''}
+                            {shown(r) !== r.name ? r.name : ''}
                             {!r.watched && (
-                              <span className="badge" style={{ marginLeft: r.label ? 6 : 0 }}>
+                              <span className="badge" style={{ marginLeft: shown(r) !== r.name ? 6 : 0 }}>
                                 <Calculator size={12} aria-hidden="true" /> usado em farm
                               </span>
                             )}
@@ -196,7 +188,7 @@ export function Mercado() {
                                 size="sm"
                                 iconOnly
                                 icon={Trash2}
-                                label={`Parar de acompanhar ${r.label || r.name}`}
+                                label={`Parar de acompanhar ${shown(r)}`}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   void remove(r)
@@ -216,7 +208,15 @@ export function Mercado() {
               Mercado paga 2% de taxa (isento abaixo de 50 gp).
             </p>
           </Card>
-          {current && <ItemDetail name={current} label={rows.find((r) => r.name === current)?.label ?? ''} />}
+          {current && (
+            <ItemDetail
+              name={current}
+              label={(() => {
+                const r = rows.find((x) => x.name === current)
+                return r ? shown(r) : ''
+              })()}
+            />
+          )}
         </div>
       )}
     </div>
@@ -262,7 +262,7 @@ function ItemDetail({ name, label }: { name: string; label: string }) {
         </Button>
       }
     >
-      {label && (
+      {label && label !== name && (
         <p className="muted small" style={{ marginTop: -8 }}>
           {name}
         </p>

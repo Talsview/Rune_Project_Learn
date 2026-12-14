@@ -56,6 +56,24 @@ const api: RplApi = {
     onUpdated: (cb: () => void) => listen('market:updated', cb)
   },
 
+  profile: {
+    importFromGame: (name: string) => call('profile:import', name)
+  },
+  catalog: {
+    status: () => call('catalog:status'),
+    syncRecipes: () => call('catalog:syncRecipes'),
+    syncNames: () => call('catalog:syncNames'),
+    search: (q: string) => call('catalog:search', q),
+    names: () => call('catalog:names'),
+    discover: (
+      start: string,
+      buy: boolean,
+      opts?: { showLocked?: boolean; gatherRate?: number; skill?: string }
+    ) => call('catalog:discover', start, buy, opts ?? {}),
+    skills: () => call('catalog:skills'),
+    bySkill: (skill: string, buy: boolean) => call('catalog:bySkill', skill, buy),
+    onUpdated: (cb: () => void) => listen('catalog:updated', cb)
+  },
   guides: {
     status: () => call('guides:status'),
     sync: () => call('guides:sync'),
