@@ -29,7 +29,7 @@ npm run dev        # abre o app com recarga automática
 |---|---|
 | Painel | Lucro, tempo e GP/h por período (com comparação), gráfico acumulado, lucro por atividade, boss sazonal com aviso e estimado × real dos farms |
 | Mercado | Itens acompanhados com preço, variação, volume e histórico de 90 dias (fonte: RuneScape Wiki) |
-| Farms | Cada jogador cria o próprio farm como numa planilha: entradas, itens com preço ao vivo e fórmulas simples ou avançadas no estilo Excel |
+| Farms | “Descobrir o que vale a pena”: pesquise um item (em português ou inglês) e veja em que ele pode virar, quanto rende parar em cada etapa e o que não compensa; um clique vira farm em cadeia (vender, virar XP ou processar), com sessões cronometradas. Fórmulas no estilo Excel continuam como opção avançada |
 | Registros | Diário de farms, leveling, missões, drops e trocas |
 | Assistente | Ajuda a montar e corrigir farms e responde sobre leveling e dinheiro (IA gratuita do OpenRouter, com a chave de cada usuário) e recomenda métodos pelos seus níveis mesmo sem IA |
 

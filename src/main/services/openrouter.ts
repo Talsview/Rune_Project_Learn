@@ -22,11 +22,34 @@ function headers(key?: string): Record<string, string> {
   return h
 }
 
+/** Lê o motivo de um 429: limite do plano grátis (por minuto ou por dia) ou provedor do modelo sobrecarregado. */
+export function rateLimitMessage(message: string, raw: string, limitSource: string): string {
+  const all = `${message} ${raw} ${limitSource}`.toLowerCase()
+  if (all.includes('per-day') || all.includes('per_day') || all.includes('daily'))
+    return 'Você usou os pedidos grátis de hoje no OpenRouter. Eles voltam à meia-noite UTC (21h em Brasília).'
+  if (all.includes('per-min') || all.includes('per_minute') || all.includes('free_tier_per_minute'))
+    return 'Muitos pedidos grátis em 1 minuto (limite do OpenRouter: 20 por minuto). Espere um minuto e envie de novo.'
+  return (
+    'Os modelos grátis estão sobrecarregados no provedor agora (não é o seu limite: seus pedidos de hoje continuam). ' +
+    'O app já tentou outros modelos grátis. Envie de novo em 1 minuto ou escolha outro modelo em Configurações → Assistente.'
+  )
+}
+
 async function errorMessage(res: Response): Promise<string> {
   let detail = ''
+  let raw = ''
+  let source = ''
   try {
-    const body = (await res.json()) as { error?: { message?: unknown } }
+    const body = (await res.json()) as {
+      error?: { message?: unknown; metadata?: { raw?: unknown; limit_source?: unknown } }
+    }
     if (typeof body?.error?.message === 'string') detail = body.error.message.slice(0, 200)
+    const md = body?.error?.metadata
+    if (md) {
+      raw =
+        typeof md.raw === 'string' ? md.raw.slice(0, 300) : md.raw ? JSON.stringify(md.raw).slice(0, 300) : ''
+      source = md.limit_source ? JSON.stringify(md.limit_source) : ''
+    }
   } catch {
     /* corpo sem JSON */
   }
@@ -42,7 +65,7 @@ async function errorMessage(res: Response): Promise<string> {
     case 408:
       return 'O modelo demorou demais para responder. Tente de novo ou escolha outro modelo.'
     case 429:
-      return 'Limite de pedidos gratuitos atingido. O limite por minuto volta em instantes; o diário volta à meia-noite UTC (21h em Brasília).'
+      return rateLimitMessage(detail, raw, source)
     default:
       if (res.status >= 500)
         return 'O provedor do modelo está instável agora. Tente de novo em alguns minutos ou escolha outro modelo.'
@@ -88,14 +111,20 @@ export async function chat(
   key: string,
   model: string,
   messages: { role: 'system' | ChatMessage['role']; content: string }[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  fallbacks: string[] = []
 ): Promise<{ content: string; model: string }> {
+  // com reservas, o próprio OpenRouter tenta o próximo modelo se o primeiro estiver sobrecarregado (um pedido só)
+  const list = [model, ...fallbacks.filter((m) => m && m !== model)].slice(0, 3)
   const r = await request<ChatResponse>('/chat/completions', {
     method: 'POST',
     key,
     signal,
     timeoutMs: 120_000,
-    body: { model, messages, temperature: 0.3, max_tokens: 3000 }
+    body:
+      list.length > 1
+        ? { models: list, messages, temperature: 0.3, max_tokens: 3000 }
+        : { model, messages, temperature: 0.3, max_tokens: 3000 }
   })
   if (r.error?.message) throw new AiError('O modelo respondeu com erro: ' + r.error.message.slice(0, 200))
   const content = r.choices?.[0]?.message?.content

@@ -1,7 +1,6 @@
 // Construtor de farms: lista à esquerda, editor no estilo planilha à direita.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Calculator,
   Copy,
   Download,
   FileUp,
@@ -12,7 +11,6 @@ import {
   Trash2,
   X,
   AlertTriangle,
-  LayoutTemplate,
   Clock
 } from 'lucide-react'
 import {
@@ -40,7 +38,7 @@ import {
 } from '@shared/farms'
 import { FARM_TEMPLATES } from '@shared/farmTemplates'
 import { SKILLS } from '@shared/runs'
-import { Button, Card, Dialog, EmptyState, Field, Segmented } from '@renderer/components/ui'
+import { Button, Dialog, Field, Segmented } from '@renderer/components/ui'
 import { ExprInput, FunctionHelp, Section, fmtValue } from '@renderer/components/FarmParts'
 import { useToast } from '@renderer/components/Toast'
 import { notifyFarmsChanged, useFarms } from '@renderer/lib/farms'
@@ -51,6 +49,10 @@ import { full, gp } from '@renderer/lib/format'
 import { useMarket } from '@renderer/lib/market'
 import { WikiItemInput } from '@renderer/components/MarketParts'
 import { GuideBrowser } from '@renderer/components/GuideBrowser'
+import { Discover } from '@renderer/components/Discover'
+import { ChainEditor } from '@renderer/components/ChainEditor'
+import { blankChain, newChainFarm, terminals } from '@shared/chain'
+import { bestNode, fromDTO, pathTo } from '@shared/recipes'
 
 // O rascunho sobrevive à troca de tela durante a sessão (IHC: não perder trabalho).
 let sessionDraft: { farm: Farm; saved: string } | null = null
@@ -87,6 +89,7 @@ export function Farms() {
   const [problems, setProblems] = useState<string[]>([])
 
   const dirty = draft ? JSON.stringify(draft) !== saved : false
+  const changed = useBestPathChanged(farms)
   const isSaved = draft ? farms.some((f) => f.id === draft.id) : false
 
   useEffect(() => {
@@ -205,7 +208,7 @@ export function Farms() {
       <div className="farms-layout">
         <aside className="farm-list" aria-label="Seus farms">
           <div className="farm-list-actions">
-            <Button variant="primary" icon={Plus} onClick={() => guard(() => setPickTemplate(true))}>
+            <Button variant="primary" icon={Plus} onClick={() => guard(() => setDraft(null))}>
               Novo farm
             </Button>
             <Button icon={FileUp} onClick={() => guard(importFile)} title="Importar arquivo .rplfarm">
@@ -241,6 +244,7 @@ export function Farms() {
                         {ev?.results ? `${gp(ev.results.profitPerHour)} GP/h` : '—'}
                       </span>
                       {current && dirty && <span className="badge gold">não salvo</span>}
+                      {changed.has(f.id) && <span className="badge gold">⚠ O melhor caminho mudou</span>}
                     </button>
                   </li>
                 )
@@ -251,26 +255,42 @@ export function Farms() {
 
         <div className="farm-main">
           {!draft ? (
-            <Card>
-              <EmptyState
-                icon={Calculator}
-                title={farms.length ? 'Escolha um farm na lista' : 'Monte seu primeiro farm'}
-                action={
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-                    <Button variant="primary" icon={LayoutTemplate} onClick={() => setPickTemplate(true)}>
-                      Começar por um modelo
-                    </Button>
-                    <Button icon={FileUp} onClick={importFile}>
-                      Importar .rplfarm
-                    </Button>
-                  </div>
-                }
-              >
-                Um farm funciona como uma planilha: você informa o que ganha, o que gasta e quanto tempo leva
-                — com números ou fórmulas — e o app calcula o lucro por run e por hora, já descontando a taxa
-                de 2% do Mercado Geral.
-              </EmptyState>
-            </Card>
+            <Discover
+              onOpen={(f) => open(f, false)}
+              onBlank={() => setPickTemplate(true)}
+              mine={farms.map((f) => ({
+                farm: f,
+                gpPerHour: listEval.get(f.id)?.results?.profitPerHour ?? null,
+                open: () => open(f, true)
+              }))}
+            />
+          ) : draft.chain ? (
+            <ChainEditor
+              farm={draft}
+              setFarm={setDraft}
+              market={lookup}
+              dirty={dirty}
+              isSaved={isSaved}
+              onSave={save}
+              onDuplicate={() =>
+                open(
+                  { ...structuredClone(draft), id: newId(), name: draft.name + ' (cópia)', origin: 'manual' },
+                  false
+                )
+              }
+              onExport={exportFile}
+              onDelete={remove}
+              onClose={() => guard(() => setDraft(null))}
+              onAdvanced={() => {
+                const before = draft
+                setDraft({ ...draft, chain: null })
+                toast('Modo avançado: agora o farm é editado com fórmulas.', {
+                  action: 'Voltar ao modo simples',
+                  timeout: 9000,
+                  onAction: () => setDraft(before)
+                })
+              }}
+            />
           ) : (
             <FarmEditor
               farm={draft}
@@ -300,10 +320,23 @@ export function Farms() {
       {/* escolher modelo */}
       <Dialog open={pickTemplate} title="Novo farm" onClose={() => setPickTemplate(false)} wide>
         <p className="muted" style={{ margin: 0 }}>
-          Comece por um modelo e ajuste os números e fórmulas ao seu jeito de jogar.
+          O jeito mais fácil é o “Descobrir o que vale a pena”. Aqui você começa em branco, por um modelo com
+          fórmulas, por um guia da wiki ou por um arquivo.
         </p>
         <div className="template-grid">
-          {FARM_TEMPLATES.map((t) => (
+          <button
+            className="template-card"
+            onClick={() => {
+              open(newChainFarm(blankChain(), 'Novo farm', lookup), false)
+              setPickTemplate(false)
+            }}
+          >
+            <b>Farm em branco (modo simples)</b>
+            <span className="muted small">
+              Uma ação, os produtos que caem e o destino de cada um. Sem fórmulas.
+            </span>
+          </button>
+          {FARM_TEMPLATES.filter((t) => t.key !== 'blank').map((t) => (
             <button
               key={t.key}
               className="template-card"
@@ -333,10 +366,6 @@ export function Farms() {
             <span className="muted small">Abrir um farm .rplfarm que alguém compartilhou com você.</span>
           </button>
         </div>
-        <p className="muted small" style={{ margin: 0 }}>
-          Os preços dos modelos são de 12/12/2026. A partir da v0.4 eles virão do Mercado Geral
-          automaticamente.
-        </p>
       </Dialog>
 
       {/* alterações não salvas */}
@@ -1136,4 +1165,47 @@ function duration(min: number): string {
   const m = Math.max(1, Math.round(min))
   const h = Math.floor(m / 60)
   return h ? `${h}h ${String(m % 60).padStart(2, '0')}min` : `${m} min`
+}
+
+/** Farms criados pelo "Descobrir" cujo melhor caminho mudou com os preços de agora. */
+function useBestPathChanged(farms: Farm[]): Set<string> {
+  const [changed, setChanged] = useState<Set<string>>(new Set())
+  const key = farms
+    .filter((f) => f.chain?.startItem)
+    .map(
+      (f) =>
+        `${f.id}:${f.chain!.startItem}:${f.chain!.mode}:${terminals(f.chain!)
+          .map((t) => t.node.wikiName)
+          .join(',')}`
+    )
+    .join('|')
+  useEffect(() => {
+    let alive = true
+    const check = async () => {
+      const out = new Set<string>()
+      for (const f of farms) {
+        const c = f.chain
+        if (!c?.startItem) continue
+        try {
+          const d = fromDTO(await window.rpl.catalog.discover(c.startItem, c.mode === 'buy'))
+          const best = bestNode(d)
+          if (!best || best.id === d.rootId) continue
+          const mine = terminals(c).map((t) => t.node.wikiName.toLowerCase())
+          const bestItem = pathTo(d, best.id).at(-1)!.item.toLowerCase()
+          if (!mine.includes(bestItem)) out.add(f.id)
+        } catch {
+          /* sem receitas ou sem internet: não avisa */
+        }
+      }
+      if (alive) setChanged(out)
+    }
+    void check()
+    const t = setInterval(check, 30 * 60_000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return changed
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildSystemPrompt,
   parseSkillReqs,
+  fallbackModels,
   pickDefaultModel,
   queryTerms,
   recommend,
@@ -67,7 +68,9 @@ describe('recomendações', () => {
     expect(recommend(list, profile, { onlyEligible: true }).map((x) => x.guide.key)).toEqual(['a', 'c'])
   })
   it('conta grátis só vê métodos grátis', () => {
-    expect(recommend(list, { members: false, levels: {} }).map((x) => x.guide.key)).toEqual(['c'])
+    expect(
+      recommend(list, { members: false, levels: {}, name: '', importedAt: null }).map((x) => x.guide.key)
+    ).toEqual(['c'])
   })
   it('entende a pergunta em português', () => {
     expect(queryTerms('farm de dragões')).toContain('dragon')
@@ -124,7 +127,9 @@ describe('contexto', () => {
       profile: sanitizeProfile({ members: false, levels: { mining: 70 } }),
       guides: recommend([guide({ activity: 'Mining iron', reqs: [{ skill: 'mining', level: 15 }] })], {
         members: true,
-        levels: { mining: 70 }
+        levels: { mining: 70 },
+        name: '',
+        importedAt: null
       }),
       farms: [{ name: 'Ferro', mode: 'Por run', profitPerHour: 1_000_000, xpPerHour: null, errors: 1 }],
       attached: null,
@@ -182,10 +187,37 @@ describe('configurações e chave', () => {
     ).toBe('qwen/qwen3-8b:free')
     expect(pickDefaultModel([])).toBe('')
   })
+  it('reservas grátis de outros provedores', () => {
+    const list = [
+      { id: 'google/gemma-4-26b-a4b-it:free', name: '', contextLength: 128_000, free: true },
+      { id: 'google/gemma-4-31b-it:free', name: '', contextLength: 128_000, free: true },
+      { id: 'deepseek/deepseek-chat:free', name: '', contextLength: 64_000, free: true },
+      { id: 'qwen/qwen3-8b:free', name: '', contextLength: 32_000, free: true },
+      { id: 'openai/gpt-x', name: '', contextLength: 1e6, free: false }
+    ]
+    expect(fallbackModels(list, 'google/gemma-4-26b-a4b-it:free')).toEqual([
+      'deepseek/deepseek-chat:free',
+      'qwen/qwen3-8b:free'
+    ])
+  })
   it('reconhece e mascara chaves', () => {
     const k = 'sk-or-v1-0123456789abcdef0123'
     expect(KEY_RE.test(k)).toBe(true)
     expect(KEY_RE.test('sk-123')).toBe(false)
     expect(maskKey(k)).toBe('sk-or-v1-…0123')
+  })
+})
+
+describe('habilidades', () => {
+  it('são as 29 do jogo, com os nomes em português do jogo', async () => {
+    const { RS3_SKILLS } = await import('./assistant')
+    expect(RS3_SKILLS).toHaveLength(29)
+    expect(new Set(RS3_SKILLS.map((s) => s.id)).size).toBe(29)
+    const pt = RS3_SKILLS.map((s) => s.pt)
+    expect(pt).toContain('Condição física')
+    expect(pt).toContain('Divinação')
+    expect(pt).not.toContain('Constituição')
+    expect(RS3_SKILLS.filter((s) => s.members)).toHaveLength(12)
+    expect(RS3_SKILLS.slice(0, 3).map((s) => s.pt)).toEqual(['Ataque', 'Condição física', 'Mineração'])
   })
 })

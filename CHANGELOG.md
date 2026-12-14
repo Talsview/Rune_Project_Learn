@@ -4,6 +4,53 @@ Todas as mudanças relevantes do projeto. Formato baseado em [Keep a Changelog](
 
 ## [Não lançado]
 
+## [0.7.0] - 2026-12-14
+
+### Adicionado
+- **Preços reais do Mercado**: compra imediata, venda imediata e quantos foram negociados na última hora, de todos os itens, pela API de preços em tempo real da RuneScape Wiki (negociações enviadas pela Jagex). O preço guia da Jagex fica só como reserva. Modo **Rápido** (padrão: compra pela compra imediata e vende pela venda imediata) ou **Paciente**.
+- **Descobrir o que vale a pena** (porta de entrada dos Farms):
+  - **por habilidade**, com as habilidades em grupos como no jogo (**Produção**, **Coleta**, **Suporte** e **Combate**):
+    - **O que os jogadores fazem**: os guias de dinheiro da RuneScape Wiki que o seu nível permite (lê requisitos exigidos, alternativos e só recomendados, e o nível de combate), **recalculados com os preços de agora**, com esforço, o que produz, pouca procura e limite de compra; **Criar farm** e link para a wiki;
+    - **Pelas receitas**: os itens base que você já tem nível para processar, que vendem e que dão lucro, ordenados por **lucro por hora**;
+    - **Coleta + processar**: nos guias de coleta, quanto a mais rende processar o que você coletou (ex.: minério → barra), com “Ver caminho”;
+    - **Seus farms** da habilidade lado a lado, e os avisos **Melhor agora**, **Mais fácil e quase o mesmo** (≥ 75% do melhor com nível bem menor ou menos esforço) e **O mais difícil não é o melhor**;
+    - à parte, “Guias que pedem nível maior” (os mais perto primeiro), receitas com pouca liquidez e receitas que pedem nível maior;
+  - **por item** (busca em português ou inglês): todas as opções ordenadas por lucro por hora, com **quem limita a velocidade** (tempo da receita, limite de compra a cada 4 h ou o que o mercado compra por hora) e um veredito para cada uma;
+  - avisos: ✅ vale a pena, “O mais caro não é o melhor”, “Vende bem” ou “Você seria boa parte do mercado”, limite de compra, não parar no meio do caminho e caminhos que só compensam pelo XP;
+  - “Quanto tempo vai jogar”: o que dá para fazer, o lucro e o XP nesse tempo;
+  - o caminho etapa por etapa (preço de venda, negociados por dia, nível) e **quanto rende parar em cada etapa** (lucro por unidade e por hora, liquidez, XP e tempo).
+- **Farm em cadeia** (modo simples, sem fórmulas): ação e quantas por hora; cada produto com destino **Vender**, **Virar XP** (com o custo do XP), **Processar** (escolhendo a receita da wiki ou digitando) ou **Guardar**; gastos por hora; **Seu plano × Vender tudo** e **Como foi calculado**. O tempo de processamento entra no lucro por hora.
+- **Criar farm com este caminho** a partir do Descobrir, e aviso **“O melhor caminho mudou”** na lista quando os preços viram.
+- **Sessões**: cronômetro (Iniciar sessão / Parar e registrar), produtos já listados com o estimado, real × estimado por item, lucro, GP/h e XP da sessão; aba **Sessões** no farm com a média real (e o botão **usar**).
+- **Busca de itens em português e inglês** (sem acento, sem diferenciar maiúsculas) no Descobrir, nos farms e no Mercado; nomes em português vindos da **tabela de traduções da RuneScape Wiki**, que liga cada item em inglês ao nome do jogo em português pelo id (ex.: Oak logs ↔ o nome em português do mesmo item), baixada em segundos.
+- **Minha conta** (Ctrl+6; Configurações passou para Ctrl+7): nome do personagem, tipo de conta e níveis. **Importar do jogo** pelos Recordes oficiais do RS3, só pelo nome (sem senha), com atualização automática ao abrir a tela (no máximo a cada 6 horas); nível total e de combate; o nome aparece na barra lateral. O perfil saiu do Assistente.
+- Mercado: ícone ao lado de cada item que abre a página dele na RuneScape Wiki.
+- Configurações: **Nomes dos itens** (Português, Inglês ou Os dois) e status/atualização das **receitas** e dos **nomes em português** (baixados sozinhos na primeira vez).
+- Testes da leitura das receitas, da descoberta (exemplo das flechas, liquidez, nível, limite de compra, ranking por habilidade), da cadeia, da sessão, dos preços em tempo real, do catálogo em português e da busca nos dois idiomas dos guias por habilidade (requisitos, nível de combate, lucro com os preços de agora, “mais fácil e quase o mesmo”) e da tabela de traduções dos Recordes e dos limites do OpenRouter (119 testes no total).
+
+### Alterado
+- O editor de fórmulas virou o **modo avançado** (“Editar com fórmulas”); farms antigos continuam abrindo nele.
+- “Novo farm” abre o Descobrir; o modelo **Farm em branco (modo simples)** entra no lugar do modelo em branco de fórmulas.
+- Banco: migration 5 (receitas, nomes em português e itens das sessões) e migration 6 (compra, venda e volume por hora; lista oficial de itens).
+- Limites de compra vêm da lista oficial de itens da API de preços (uma vez por dia).
+- No farm em cadeia, o que sai usa o preço de venda e os gastos usam o de compra.
+- **Liquidez por dia**: quanto o item negocia nas últimas 24 horas (soma do volume de cada hora da API em tempo real; na primeira vez busca as 24 horas, depois 1 por hora). Item sem dados de venda não é recomendado (migration 8).
+- Ao abrir um item a partir de uma habilidade, o Descobrir mostra **só as receitas dessa habilidade** (opção para ver as de outras habilidades).
+
+### Corrigido
+- Nomes em português: a tabela de traduções da wiki agora é baixada pela API da wiki (a mesma das receitas e dos guias, as duas páginas numa consulta), com o texto puro como reserva; enquanto não estiver guardada, o app tenta de novo a cada hora, e o Descobrir mostra o aviso com **Baixar agora**.
+- Mercado: **Acompanhar um item** aceita o nome em português ou em inglês (lista de sugestões com os dois); a tabela e o detalhe mostram o nome em português com o inglês embaixo. Nos farms, digitar o nome em português troca sozinho pelo item certo da wiki.
+- Assistente: o erro “Limite de pedidos gratuitos atingido” aparecia mesmo com os pedidos do dia sobrando. Agora o app separa o limite do dia, o limite por minuto e o **modelo grátis sobrecarregado no provedor**, e manda junto até 2 modelos grátis de reserva de outros provedores para o OpenRouter tentar no mesmo pedido.
+- Descobrir: o requisito (“✓ Nível 50”) quebrava em duas linhas; e materiais da mesma receita viram uma linha só (ex.: Minério de ferro + Carvão mineral → Barra de aço).
+- Com nível alto (ex.: Metalurgia 80) o Descobrir dizia que nada valia a pena: itens que não apareciam na última hora de negociações ficavam “sem dados” em vez de 0, e sem dados nada era recomendado. Agora a hora sem negociação conta 0 e, enquanto as 24 horas não estão guardadas, a última hora é projetada para o dia.
+- Nomes em português que não chegavam (a coleta pelo catálogo oficial era lenta e falhava); agora vêm da wiki e são baixados de novo sozinhos se a tabela estiver vazia.
+- “Sem internet para atualizar os preços” no Descobrir: um item não negociável derrubava a consulta de preços inteira.
+- Nomes das habilidades iguais aos do jogo: **Condição física** (era “Constituição”), **Divinação** (era “Adivinhação”) e **Combate à Distância**; os registros antigos são atualizados sozinhos (migration 7).
+- O Descobrir mostra as **29 habilidades**, separadas em Produção, Coleta, Suporte e Combate; só as de membros (em conta grátis) aparecem apagadas.
+- Meu perfil na mesma ordem e disposição do painel de habilidades do jogo (3 colunas); habilidades só para membros marcadas em conta grátis.
+- Conta grátis: o Descobrir ignora receitas só para membros.
+- Ao trocar de item base, a seleção e a caixa “Em 1 hora” continuavam no item anterior; agora recomeçam no item escolhido (ou no melhor), e a caixa diz qual item está sendo feito.
+
 ## [0.6.0] - 2026-12-13
 
 ### Adicionado

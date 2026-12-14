@@ -126,3 +126,32 @@ export function guideCandidates(): GuideCandidate[] {
     }
   })
 }
+
+/** Todos os guias com o json completo (para recalcular com os preços do app). */
+export function guideRows(): import('../../shared/skillplan').GuideRowFull[] {
+  const rows = getDb()
+    .prepare(
+      'SELECT key, page_name, version, activity, category, intensity, members, recurring, value, json FROM wiki_guides'
+    )
+    .all() as unknown as (Row & { json: string })[]
+  return rows.map((r) => {
+    let json: MmgJson = {}
+    try {
+      json = JSON.parse(r.json) as MmgJson
+    } catch {
+      /* sem json: fica sem entradas e saídas */
+    }
+    return {
+      key: r.key,
+      pageName: r.page_name,
+      version: r.version,
+      activity: r.activity,
+      category: r.category,
+      intensity: r.intensity,
+      members: !!r.members,
+      recurring: !!r.recurring,
+      value: r.value,
+      json
+    }
+  })
+}

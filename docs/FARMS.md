@@ -112,6 +112,44 @@ minutos       = min_mineracao + barras / 26 * 45 / 60 + barras_bonus * 2,4 / 60
 Aviso:        limite de compra dos espíritos a cada 4 h
 ```
 
+## Farm em cadeia e “Descobrir o que vale a pena” (v0.7)
+
+O jeito principal de montar um farm agora é por **processos**, sem fórmulas:
+
+1. **O que você faz:** a ação (matar lobo, cortar tora de teixo) e quantas por hora.
+2. **O que cai e para onde vai:** cada produto tem um destino — **Vender** (preço do Mercado, taxa de 2%), **Virar XP** (habilidade, XP cada e multiplicador; o app mostra o “custo do XP”: quanto deixa de vender por XP), **Processar** (vira outro item, que tem o próprio destino) ou **Guardar**.
+3. **O que você gasta:** poções, comida, runas, por hora.
+
+Ao lado aparecem **Seu plano × Vender tudo** e o **Como foi calculado**, conta por conta. O tempo de processamento (ticks da receita) entra no lucro por hora.
+
+### Descobrir o que vale a pena
+
+Duas entradas:
+
+- **Por habilidade:** as habilidades ficam em grupos como no jogo (Produção, Coleta, Suporte, Combate). Para a habilidade escolhida o app mostra:
+  - **o que os jogadores fazem**: os guias de dinheiro da RuneScape Wiki que o nível do jogador permite, recalculados com os preços de agora (o valor da wiki aparece ao lado, para comparar);
+  - **pelas receitas**: os itens base que ele já tem nível para processar, que vendem e que dão lucro, por **lucro por hora**;
+  - na coleta, **quanto a mais rende processar** o que foi coletado;
+  - os **farms dele** da mesma habilidade, para comparar;
+  - os avisos “Melhor agora”, “Mais fácil e quase o mesmo” e “O mais difícil não é o melhor”. Lucro alto não é problema: o que pesa é ter os requisitos e o mercado comprar.
+  À parte ficam os guias e as receitas que pedem nível maior e as receitas com pouca liquidez. Combate mostra por enquanto os guias de combate da wiki; os lugares de monstros por nível ficam para uma próxima versão.
+- **Por item** (busca em português ou inglês): todas as opções a partir dele, ordenadas por lucro por hora, cada uma com quem limita a velocidade e um veredito.
+
+Como o app decide:
+
+- **Preço:** real (negociações enviadas pela Jagex). Modo **Rápido**: compra pela compra imediata e vende pela venda imediata; **Paciente**: o contrário. Venda já sem a taxa de 2%.
+- **Quantas por hora** = o menor entre o tempo da receita (ticks da wiki), o limite de compra dos materiais (÷ 4 h) e quanto o mercado compra do produto por hora. No modo “Eu coleto”, também quantos você coleta por hora (se informado).
+- **Lucro por hora** = lucro por unidade × quantas por hora. É ele que ordena tudo: **o item mais caro não é o melhor** se for lento ou se ninguém compra.
+- **Liquidez:** só é recomendado o que o mercado compra pelo menos na quantidade que você faria em 1 hora. Se você for mais de 30% do mercado, o app avisa para vender aos poucos.
+- **Nível:** receitas acima do seu nível (Meu perfil) não entram nas recomendações.
+- **Banco e deslocamento** não são estimados: registre sessões e o farm passa a usar a sua média real.
+
+Um clique em **Criar farm com este caminho** gera o farm em cadeia (no ritmo calculado). Se os preços mudarem e outro caminho passar a render mais, a lista de farms avisa “O melhor caminho mudou”.
+
+### Sessões
+
+**Iniciar sessão** liga um cronômetro; ao parar, o app lista os produtos do farm com o estimado para o tempo jogado e a pessoa ajusta o que pegou. A sessão guarda produto por produto, entra nos Registros e no Painel, e o farm passa a mostrar a média real de ações por hora (com o botão **usar**).
+
 ## Linguagem das fórmulas
 
 Parecida com o Excel em português.

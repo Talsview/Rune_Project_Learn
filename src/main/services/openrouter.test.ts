@@ -19,11 +19,30 @@ describe('OpenRouter', () => {
     expect(init.headers.Authorization).toBe('Bearer sk-or-v1-x')
     expect(JSON.parse(init.body).model).toBe('qwen/qwen3-8b:free')
   })
-  it('traduz o limite diário e não repete o pedido', async () => {
-    const f = reply(429, { error: { message: 'Rate limit exceeded' } })
+  it('separa o limite diário, o por minuto e o provedor sobrecarregado, sem repetir o pedido', async () => {
+    let f = reply(429, { error: { message: 'Rate limit exceeded: free-models-per-day. ' } })
     vi.stubGlobal('fetch', f)
-    await expect(chat('k', 'm', [])).rejects.toThrow(/Limite de pedidos gratuitos/)
+    await expect(chat('k', 'm', [])).rejects.toThrow(/pedidos grátis de hoje/)
     expect(f).toHaveBeenCalledTimes(1)
+    vi.stubGlobal('fetch', reply(429, { error: { message: 'Rate limit exceeded: free-models-per-min. ' } }))
+    await expect(chat('k', 'm', [])).rejects.toThrow(/20 por minuto/)
+    f = reply(429, {
+      error: {
+        message: 'Provider returned error',
+        metadata: { raw: 'google/gemma-4-26b-a4b-it:free is temporarily rate-limited upstream.' }
+      }
+    })
+    vi.stubGlobal('fetch', f)
+    await expect(chat('k', 'm', [])).rejects.toThrow(/sobrecarregados no provedor/)
+  })
+  it('manda modelos de reserva para o OpenRouter tentar no mesmo pedido', async () => {
+    const f = reply(200, { model: 'b', choices: [{ message: { content: 'ok' } }] })
+    vi.stubGlobal('fetch', f)
+    const r = await chat('k', 'a', [{ role: 'user', content: 'oi' }], undefined, ['b', 'c', 'd'])
+    expect(r.model).toBe('b')
+    const body = JSON.parse(f.mock.calls[0][1].body)
+    expect(body.models).toEqual(['a', 'b', 'c'])
+    expect(body.model).toBeUndefined()
   })
   it('chave inválida e sem créditos', async () => {
     vi.stubGlobal('fetch', reply(401, {}))
