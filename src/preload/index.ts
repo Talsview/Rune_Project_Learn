@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcResult, RplApi, Settings } from '../shared/types'
 import type { RunFilter, RunInput } from '../shared/runs'
 import type { Farm } from '../shared/farms'
-import type { ChatRequest } from '../shared/assistant'
+import type { ChatRequest, PullProgress } from '../shared/assistant'
 
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
   const res = (await ipcRenderer.invoke(channel, ...args)) as IpcResult<T>
@@ -83,11 +83,18 @@ const api: RplApi = {
   },
 
   assistant: {
-    keyStatus: () => call('ai:keyStatus'),
-    saveKey: (key: string) => call('ai:saveKey', key),
-    clearKey: () => call('ai:clearKey'),
-    keyInfo: () => call('ai:keyInfo'),
-    models: (force?: boolean) => call('ai:models', !!force),
+    status: () => call('ai:status'),
+    pull: (model: string) => call('ai:pull', model),
+    cancelPull: () => call('ai:cancelPull'),
+    pickModelFile: () => call('ai:pickModelFile'),
+    unload: () => call('ai:unload'),
+    onPull: (cb: (p: PullProgress) => void) => {
+      const handler = (_e: unknown, p: PullProgress): void => cb(p)
+      ipcRenderer.on('ai:pullProgress', handler)
+      return () => {
+        ipcRenderer.removeListener('ai:pullProgress', handler)
+      }
+    },
     chat: (req: ChatRequest) => call('ai:chat', req),
     cancel: (id: string) => call('ai:cancel', id),
     recommend: (opts: { query?: string; onlyEligible?: boolean }) => call('ai:recommend', opts),
@@ -95,7 +102,8 @@ const api: RplApi = {
       call('ai:saveExample', question, farmJson, model),
     examplesCount: () => call('ai:examplesCount'),
     exportExamples: () => call('ai:exportExamples'),
-    clearExamples: () => call('ai:clearExamples')
+    clearExamples: () => call('ai:clearExamples'),
+    exportDataset: () => call('ai:exportDataset')
   },
 
   data: {

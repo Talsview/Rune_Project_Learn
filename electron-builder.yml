@@ -8,6 +8,9 @@ files:
   - package.json
 asarUnpack:
   - resources/**
+  # motor de IA (llama.cpp): binários nativos precisam ficar fora do asar
+  - node_modules/node-llama-cpp/**
+  - node_modules/@node-llama-cpp/**
 extraResources:
   - from: resources
     to: resources

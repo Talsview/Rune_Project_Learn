@@ -31,7 +31,7 @@ npm run dev        # abre o app com recarga automática
 | Mercado | Itens acompanhados com preço, variação, volume e histórico de 90 dias (fonte: RuneScape Wiki) |
 | Farms | “Descobrir o que vale a pena”: pesquise um item (em português ou inglês) e veja em que ele pode virar, quanto rende parar em cada etapa e o que não compensa; um clique vira farm em cadeia (vender, virar XP ou processar), com sessões cronometradas. Fórmulas no estilo Excel continuam como opção avançada |
 | Registros | Diário de farms, leveling, missões, drops e trocas |
-| Assistente | Ajuda a montar e corrigir farms e responde sobre leveling e dinheiro (IA gratuita do OpenRouter, com a chave de cada usuário) e recomenda métodos pelos seus níveis mesmo sem IA |
+| Assistente | Ajuda a montar e corrigir farms e responde sobre leveling e dinheiro (IA que roda dentro do app, no seu PC: opcional, baixada uma vez, grátis, sem chave e sem limite) e recomenda métodos pelos seus níveis mesmo sem IA |
 
 ## Tecnologias
 

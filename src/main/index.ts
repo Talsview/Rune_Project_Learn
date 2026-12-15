@@ -17,18 +17,18 @@ import { searchItems } from './services/wiki'
 import type { IpcResult } from '../shared/types'
 import * as assistant from './assistant'
 import * as catalog from './catalog'
-import * as secrets from './secrets'
-import * as openrouter from './services/openrouter'
 import { fetchHiscores } from './services/hiscores'
+import { buildDataset, datasetSummary, toJsonl } from '../shared/dataset'
+import notebook from '../../training/treinar_rpl_colab.ipynb?raw'
 import { RSN_RE } from '../shared/assistant'
-import { saveExample, countExamples, examplesJsonl, clearExamples } from './db/examples'
+import { approvedExamples, saveExample, countExamples, examplesJsonl, clearExamples } from './db/examples'
 import { sanitizeFarm } from '../shared/farms'
 import type { ChatRequest } from '../shared/assistant'
 
 let win: BrowserWindow | null = null
 
 /** Domínios que podem ser abertos no navegador do usuário. */
-const SAFE_HOSTS = new Set(['runescape.wiki', 'pt.runescape.wiki', 'github.com', 'openrouter.ai'])
+const SAFE_HOSTS = new Set(['runescape.wiki', 'pt.runescape.wiki', 'github.com', 'ollama.com'])
 
 function openSafe(url: string): void {
   try {
@@ -99,7 +99,12 @@ function registerIpc(): void {
     electron: process.versions.electron
   }))
   handle('settings:get', () => loadSettings())
-  handle('settings:set', (patch: unknown) => saveSettings((patch ?? {}) as Record<string, unknown>))
+  handle('settings:set', (patch: unknown) => {
+    const p = (patch ?? {}) as Record<string, unknown>
+    // trocou de modelo, de placa/processador ou desligou a IA: libera a memória do modelo carregado
+    if (p.assistant !== undefined) void assistant.unloadLocal()
+    return saveSettings(p)
+  })
   handle('profile:import', (name: unknown) => {
     const n = String(name ?? '').trim()
     if (!RSN_RE.test(n)) throw new Error('Nome inválido: até 12 letras, números, espaço, - ou _.')
@@ -202,19 +207,24 @@ function registerIpc(): void {
   handle('guides:get', (key: unknown) => getGuide(String(key ?? '')))
 
   // assistente
-  handle('ai:keyStatus', () => secrets.keyStatus())
-  handle('ai:saveKey', async (input: unknown) => {
-    const key = secrets.normalizeKey(input)
-    const info = await openrouter.keyInfo(key) // só guarda se o OpenRouter aceitar
-    secrets.writeKey(key)
-    return info
+  handle('ai:status', () => assistant.status())
+  handle('ai:pull', (model: unknown) => {
+    const name = String(model ?? '').trim()
+    if (name && !/^[\w.-]+(\/[\w.-]+)*(:[\w.-]+)?$/.test(name)) throw new Error('Nome de modelo inválido.')
+    // o download continua em segundo plano; o progresso chega pelo canal ai:pullProgress
+    void assistant.pullModel(name, (p) => win?.webContents.send('ai:pullProgress', p)).catch(() => {})
+    return true
   })
-  handle('ai:clearKey', () => {
-    secrets.clearKey()
-    return secrets.keyStatus()
+  handle('ai:cancelPull', () => assistant.cancelPull())
+  handle('ai:pickModelFile', async () => {
+    const r = await dialog.showOpenDialog(win!, {
+      title: 'Escolher modelo (.gguf)',
+      properties: ['openFile'],
+      filters: [{ name: 'Modelo GGUF', extensions: ['gguf'] }]
+    })
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
   })
-  handle('ai:keyInfo', () => assistant.keyInfo())
-  handle('ai:models', (force: unknown) => assistant.models(force === true))
+  handle('ai:unload', () => assistant.unloadLocal())
   handle('ai:chat', (req: unknown) => assistant.chat((req ?? {}) as ChatRequest))
   handle('ai:cancel', (id: unknown) => assistant.cancel(String(id ?? '')))
   handle('ai:recommend', (opts: unknown) => {
@@ -245,6 +255,42 @@ function registerIpc(): void {
     if (r.canceled || !r.filePath) return null
     writeFileSync(r.filePath, examplesJsonl() + '\n', 'utf8')
     return r.filePath
+  })
+  handle('ai:exportDataset', async () => {
+    const r = await dialog.showOpenDialog(win!, {
+      title: 'Escolha a pasta para salvar os dados de treino',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (r.canceled || !r.filePaths[0]) return null
+    const dir = r.filePaths[0]
+    const { train, test } = buildDataset({ ...catalog.datasetSource(), approved: approvedExamples() })
+    if (train.length < 100)
+      throw new Error(
+        'Poucos dados para treinar. Baixe as receitas, os guias e os nomes da wiki (Configurações) e atualize os preços.'
+      )
+    writeFileSync(join(dir, 'rpl-treino.jsonl'), toJsonl(train), 'utf8')
+    writeFileSync(join(dir, 'rpl-prova.jsonl'), toJsonl(test), 'utf8')
+    writeFileSync(join(dir, 'treinar_rpl_colab.ipynb'), notebook, 'utf8')
+    writeFileSync(
+      join(dir, 'LEIA-ME.txt'),
+      [
+        'Dados de treino do RuneProjectLearn',
+        '',
+        `rpl-treino.jsonl: ${train.length} conversas para treinar`,
+        `rpl-prova.jsonl: ${test.length} conversas separadas para conferir o modelo depois`,
+        'treinar_rpl_colab.ipynb: caderno do Google Colab que treina o Gemma 4 E2B com esses dados',
+        '',
+        'Como usar:',
+        '1. Abra colab.research.google.com > Arquivo > Fazer upload de notebook > treinar_rpl_colab.ipynb',
+        '2. Ambiente de execução > Alterar o tipo de ambiente de execução > GPU T4',
+        '3. Rode as células na ordem; na etapa 2, envie os dois arquivos .jsonl',
+        '4. No fim, baixe o arquivo .gguf e escolha ele no app: Configurações > Assistente > Modelo > Arquivo do computador',
+        '',
+        'Conteúdo da RuneScape Wiki sob licença Creative Commons (atribuição).'
+      ].join('\r\n'),
+      'utf8'
+    )
+    return { dir, train: train.length, test: test.length, summary: datasetSummary([...train, ...test]) }
   })
   handle('ai:clearExamples', () => {
     clearExamples()

@@ -1,24 +1,28 @@
-// Assistente no processo principal: monta o contexto com os dados locais e conversa com o OpenRouter.
+// Assistente no processo principal: monta o contexto com os dados locais e conversa com o modelo
+// que roda no próprio PC (motor embutido do app ou Ollama). Nada da conversa sai do computador.
 import {
+  DEFAULT_LOCAL_MODEL,
+  LOCAL_MODELS,
+  type AiStatus,
+  type AssistantSettings,
   buildSystemPrompt,
-  fallbackModels,
-  pickDefaultModel,
   recommend,
   summarizeRuns,
   trimHistory,
-  type AiModel,
+  wantsFarm,
   type ChatReply,
   type ChatRequest,
   type FarmBrief,
   type GuideCandidate,
-  type KeyInfo,
+  type PullProgress,
   type Recommendation
 } from '../shared/assistant'
 import { evaluateFarm, RHYTHM_LABELS, type Farm, type MarketLookup } from '../shared/farms'
 import { durationMinutes } from '../shared/runs'
-import { loadSettings, saveSettings } from './settings'
-import { readKey } from './secrets'
-import * as openrouter from './services/openrouter'
+import { loadSettings } from './settings'
+import * as ollama from './services/ollama'
+import * as llama from './services/llama'
+import { contextForQuestion } from './catalog'
 import { countGuides, guideCandidates } from './db/guides'
 import { listFarms, getFarm } from './db/farms'
 import { listPrices } from './db/market'
@@ -42,31 +46,100 @@ export function recommendations(opts: { query?: string; onlyEligible?: boolean }
   return recommend(guides(), loadSettings().profile, { ...opts, limit: 60 })
 }
 
-// ---------- modelos ----------
+// ---------- modelo local ----------
 
-let modelCache: { at: number; list: AiModel[] } | null = null
-
-export async function models(force = false): Promise<AiModel[]> {
-  if (!force && modelCache && Date.now() - modelCache.at < 3_600_000) return modelCache.list
-  const list = await openrouter.listModels()
-  modelCache = { at: Date.now(), list }
-  return list
+/** Arquivo do modelo do app (baixado ou escolhido pelo usuário). */
+function localFile(a: AssistantSettings): {
+  path: string
+  name: string
+  spec: (typeof LOCAL_MODELS)[number] | null
+} {
+  if (a.localModel === 'arquivo' && a.localPath)
+    return { path: a.localPath, name: a.localPath.split(/[\\/]/).pop() ?? a.localPath, spec: null }
+  const spec = LOCAL_MODELS.find((m) => m.id === a.localModel) ?? LOCAL_MODELS[0]
+  return { path: llama.modelFile(spec), name: spec.name, spec }
 }
 
-async function currentModel(): Promise<string> {
-  const s = loadSettings()
-  if (s.assistant.model) return s.assistant.model
-  const chosen = pickDefaultModel(await models())
-  if (!chosen) throw new Error('Não encontrei nenhum modelo gratuito no OpenRouter agora. Tente mais tarde.')
-  saveSettings({ assistant: { ...s.assistant, model: chosen } })
-  return chosen
+export async function status(): Promise<AiStatus> {
+  const a = loadSettings().assistant
+  if (a.provider === 'ollama') {
+    const o = await ollama.status()
+    const installed = o.models.some((m) => ollama.sameModel(m.name, a.model))
+    const size = o.models.find((m) => ollama.sameModel(m.name, a.model))?.sizeBytes ?? null
+    return {
+      provider: a.provider,
+      ready: o.running && installed,
+      modelName: a.model,
+      installed,
+      sizeBytes: size,
+      downloadGb: null,
+      device: null,
+      ollama: o
+    }
+  }
+  const f = localFile(a)
+  const size = llama.fileSize(f.path)
+  // arquivo pela metade (download parado) não conta como instalado
+  const complete = size !== null && (!f.spec || size > f.spec.sizeGb * 0.8e9) && !llama.isDownloading()
+  return {
+    provider: a.provider,
+    ready: a.provider === 'local' && complete,
+    modelName: f.name,
+    installed: complete,
+    sizeBytes: size,
+    downloadGb: f.spec?.sizeGb ?? null,
+    device: llama.deviceUsed(),
+    ollama: null
+  }
 }
 
-// ---------- chave ----------
+let pulling: AbortController | null = null
 
-export async function keyInfo(): Promise<KeyInfo | null> {
-  const key = readKey()
-  return key ? openrouter.keyInfo(key) : null
+/** Baixa o modelo escolhido (do app ou no Ollama), avisando o progresso por `notify`. */
+export async function pullModel(model: string, notify: (p: PullProgress) => void): Promise<void> {
+  const a = loadSettings().assistant
+  if (a.provider !== 'ollama') {
+    const f = localFile(a)
+    if (!f.spec) throw new Error('Este modelo é um arquivo do seu computador: não há o que baixar.')
+    const spec = f.spec
+    try {
+      notify({ model: spec.name, status: 'começando', percent: 0, done: false, error: null })
+      await llama.download(spec, (percent, st) =>
+        notify({ model: spec.name, status: st, percent, done: false, error: null })
+      )
+      notify({ model: spec.name, status: 'pronto', percent: 100, done: true, error: null })
+    } catch (e) {
+      notify({ model: spec.name, status: 'erro', percent: null, done: true, error: (e as Error).message })
+      throw e
+    }
+    return
+  }
+  if (pulling) throw new Error('Já tem um modelo baixando.')
+  const name = model.trim() || DEFAULT_LOCAL_MODEL
+  pulling = new AbortController()
+  try {
+    await ollama.pull(
+      name,
+      (st, percent) => notify({ model: name, status: st, percent, done: false, error: null }),
+      pulling.signal
+    )
+    notify({ model: name, status: 'success', percent: 100, done: true, error: null })
+  } catch (e) {
+    notify({ model: name, status: 'error', percent: null, done: true, error: (e as Error).message })
+    throw e
+  } finally {
+    pulling = null
+  }
+}
+
+export function cancelPull(): void {
+  pulling?.abort()
+  llama.cancelDownload()
+}
+
+/** Libera a memória do modelo do app (ao trocar de modelo ou desligar a IA). */
+export function unloadLocal(): Promise<void> {
+  return llama.unload()
 }
 
 // ---------- conversa ----------
@@ -112,6 +185,14 @@ export function farmForAi(f: Farm): Record<string, unknown> {
   }
 }
 
+function safe(fn: () => string): string {
+  try {
+    return fn()
+  } catch {
+    return ''
+  }
+}
+
 function isoDay(offset = 0): string {
   const d = new Date(Date.now() + offset * 86_400_000)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -121,22 +202,21 @@ export async function chat(req: ChatRequest): Promise<ChatReply> {
   const settings = loadSettings()
   if (settings.assistant.provider === 'none')
     throw new Error('O assistente com IA está desligado. Ligue em Configurações → Assistente.')
-  const key = readKey()
-  if (!key) throw new Error('Cole a sua chave do OpenRouter para conversar com o assistente.')
 
-  const history = trimHistory(req.messages ?? [])
+  // modelo pequeno, contexto enxuto: menos histórico e menos guias que um modelo grande na nuvem
+  const history = trimHistory(req.messages ?? [], 8, 10_000)
   const question = [...history].reverse().find((m) => m.role === 'user')?.content ?? ''
   if (!question.trim()) throw new Error('Escreva uma pergunta.')
 
   // guias: primeiro os ligados à pergunta; se nada bater, os melhores para o perfil
   const all = guides()
-  const picked = recommend(all, settings.profile, { query: question, limit: 12 })
+  const picked = recommend(all, settings.profile, { query: question, limit: 8 })
   if (picked.length < 4)
-    for (const r of recommend(all, settings.profile, { onlyEligible: true, limit: 12 }))
-      if (picked.length < 12 && !picked.some((p) => p.guide.key === r.guide.key)) picked.push(r)
+    for (const r of recommend(all, settings.profile, { onlyEligible: true, limit: 8 }))
+      if (picked.length < 8 && !picked.some((p) => p.guide.key === r.guide.key)) picked.push(r)
 
   const lookup = marketLookup()
-  const farms = listFarms().slice(0, 30)
+  const farms = listFarms().slice(0, 20)
   let attached = null
   if (req.farmId) {
     const f = getFarm(req.farmId)
@@ -156,28 +236,42 @@ export async function chat(req: ChatRequest): Promise<ChatReply> {
     guides: picked,
     farms: farms.map((f) => farmBrief(f, lookup)),
     attached,
-    runs
+    runs,
+    appData: safe(() => contextForQuestion(question)),
+    farmHelp: wantsFarm(question, !!attached)
   })
 
-  const model = await currentModel()
+  const a = settings.assistant
+  // contexto do tamanho da conversa (cerca de 3 letras por token), entre 4 mil e 8 mil tokens:
+  // mais que isso deixa um modelo pequeno lento numa placa de 4 GB
+  const chars = system.length + history.reduce((n, m) => n + m.content.length, 0)
+  const numCtx = Math.min(8192, Math.max(4096, Math.ceil((chars / 3 + 1500) / 1024) * 1024))
   const ctrl = new AbortController()
   const id = String(req.id || Math.random())
   inflight.set(id, ctrl)
   try {
-    const backups = await models()
-      .then((list) => fallbackModels(list, model))
-      .catch(() => [] as string[])
-    const r = await openrouter.chat(
-      key,
-      model,
-      [{ role: 'system', content: system }, ...history],
-      ctrl.signal,
-      backups
-    )
+    const msgs = [{ role: 'system' as const, content: system }, ...history]
+    let r: { content: string; model: string; seconds: number | null; tokensPerSecond: number | null }
+    if (a.provider === 'ollama') {
+      r = await ollama.chat(a.model || DEFAULT_LOCAL_MODEL, msgs, { numCtx, signal: ctrl.signal })
+    } else {
+      const f = localFile(a)
+      if (!llama.fileSize(f.path))
+        throw new Error('O modelo ainda não foi baixado. Abra o Assistente e clique em “Ativar assistente”.')
+      const out = await llama.chat(f.path, msgs, {
+        numCtx,
+        device: a.device,
+        keepLoaded: a.keepLoaded,
+        signal: ctrl.signal
+      })
+      r = { ...out, model: f.name }
+    }
     return {
       content: r.content,
       model: r.model,
-      guides: picked.map((p) => p.guide.activity + (p.guide.version ? ` (${p.guide.version})` : ''))
+      guides: picked.map((p) => p.guide.activity + (p.guide.version ? ` (${p.guide.version})` : '')),
+      seconds: r.seconds,
+      tokensPerSecond: r.tokensPerSecond
     }
   } finally {
     inflight.delete(id)

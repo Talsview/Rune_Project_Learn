@@ -5,13 +5,57 @@ import { plainText } from './mmg'
 
 // ---------------- configurações ----------------
 
-export const AI_PROVIDERS = ['none', 'openrouter'] as const
+/**
+ * Onde a IA roda:
+ * - 'local': dentro do próprio app (motor llama.cpp), com o modelo baixado uma vez para o PC;
+ * - 'ollama': pelo app Ollama, para quem já usa ou quer testar outros modelos;
+ * - 'none': sem IA, só as recomendações calculadas pelo app.
+ */
+export const AI_PROVIDERS = ['local', 'ollama', 'none'] as const
 export type AiProvider = (typeof AI_PROVIDERS)[number]
 
+/** Onde o modelo local roda: placa de vídeo quando der, ou só o processador (não disputa a placa com o jogo). */
+export const AI_DEVICES = ['auto', 'cpu'] as const
+export type AiDevice = (typeof AI_DEVICES)[number]
+
+/** Modelo padrão no Ollama: pequeno o bastante para placas de 4 GB. */
+export const DEFAULT_LOCAL_MODEL = 'gemma4:e2b'
+
+/** Modelos que o app sabe baixar e rodar sozinho (sem Ollama). */
+export interface LocalModelSpec {
+  id: string
+  name: string
+  /** Endereço no Hugging Face (formato do node-llama-cpp). */
+  uri: string
+  fileName: string
+  /** Tamanho aproximado do download. */
+  sizeGb: number
+  note: string
+}
+
+export const LOCAL_MODELS: LocalModelSpec[] = [
+  {
+    id: 'gemma4-e2b',
+    name: 'Gemma 4 E2B (Google)',
+    uri: 'hf:unsloth/gemma-4-E2B-it-GGUF:Q4_K_M',
+    fileName: 'gemma-4-E2B-it-Q4_K_M.gguf',
+    sizeGb: 3.1,
+    note: 'Modelo geral do Google, cabe numa placa de 4 GB. Usa os números do app para responder.'
+  }
+]
+export const DEFAULT_LOCAL_ID = LOCAL_MODELS[0].id
+
 export interface AssistantSettings {
-  /** 'none' = só recomendações calculadas pelo app, sem IA. */
   provider: AiProvider
-  /** Modelo do OpenRouter (vazio = escolher automaticamente um gratuito). */
+  /** Modelo do app: id de LOCAL_MODELS, ou 'arquivo' para um .gguf escolhido pelo usuário (ex.: o modelo treinado). */
+  localModel: string
+  /** Caminho do .gguf quando localModel = 'arquivo'. */
+  localPath: string
+  /** Placa de vídeo quando der, ou só processador. */
+  device: AiDevice
+  /** Manter o modelo carregado entre perguntas (mais rápido) ou liberar a memória logo depois de responder. */
+  keepLoaded: boolean
+  /** Modelo instalado no Ollama (ex.: gemma4:e2b). */
   model: string
   /** Enviar o resumo dos registros dos últimos 30 dias junto com a pergunta. */
   includeRuns: boolean
@@ -20,19 +64,41 @@ export interface AssistantSettings {
 }
 
 export const DEFAULT_ASSISTANT: AssistantSettings = {
-  provider: 'openrouter',
-  model: '',
+  provider: 'local',
+  localModel: DEFAULT_LOCAL_ID,
+  localPath: '',
+  device: 'auto',
+  keepLoaded: false,
+  model: DEFAULT_LOCAL_MODEL,
   includeRuns: true,
   saveExamples: false
 }
 
 export function sanitizeAssistant(raw: unknown): AssistantSettings {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  // quem usava o OpenRouter (até a v0.7) passa para o modelo do app
+  const provider: AiProvider = o.provider === 'none' ? 'none' : o.provider === 'ollama' ? 'ollama' : 'local'
+  const model = typeof o.model === 'string' ? o.model.trim() : ''
+  // nomes do Ollama: "gemma4:e2b", "meu-modelo:latest", "hf.co/usuario/modelo:Q4_K_M"; ids do OpenRouter ("x/y:free") não servem
+  const ollamaName =
+    /^[\w.-]+(\/[\w.-]+)*(:[\w.-]+)?$/.test(model) &&
+    !/:free$/.test(model) &&
+    !/^[\w-]+\/[\w.-]+$/.test(model)
+  const localPath =
+    typeof o.localPath === 'string' && /\.gguf$/i.test(o.localPath.trim()) ? o.localPath.trim() : ''
+  const localModel =
+    o.localModel === 'arquivo' && localPath
+      ? 'arquivo'
+      : LOCAL_MODELS.some((m) => m.id === o.localModel)
+        ? String(o.localModel)
+        : DEFAULT_LOCAL_ID
   return {
-    provider: AI_PROVIDERS.includes(o.provider as AiProvider)
-      ? (o.provider as AiProvider)
-      : DEFAULT_ASSISTANT.provider,
-    model: typeof o.model === 'string' && /^[\w.:/@-]{0,120}$/.test(o.model) ? o.model : '',
+    provider,
+    localModel,
+    localPath: localPath.slice(0, 500),
+    device: o.device === 'cpu' ? 'cpu' : 'auto',
+    keepLoaded: o.keepLoaded === true,
+    model: model && model.length <= 120 && ollamaName ? model : DEFAULT_LOCAL_MODEL,
     includeRuns: o.includeRuns !== false,
     saveExamples: o.saveExamples === true
   }
@@ -309,7 +375,15 @@ export interface PromptContext {
   /** Farm anexado pelo usuário (JSON compacto), para explicar ou corrigir. */
   attached: { json: string; prices: { name: string; price: number }[] } | null
   runs: RunsSummary | null
+  /** Números calculados pelo app para esta pergunta (preços de agora, melhores métodos da habilidade). */
+  appData?: string
+  /** Incluir as instruções de como montar um farm (só quando a pergunta pede). */
+  farmHelp?: boolean
 }
+
+/** A pergunta pede para montar, corrigir ou explicar um farm? */
+export const wantsFarm = (question: string, attached: boolean): boolean =>
+  attached || /\b(farm|monte|montar|crie|criar|corrij|corrigir|f[oó]rmula|planilha|rplfarm)/i.test(question)
 
 const k = (n: number | null | undefined): string =>
   n === null || n === undefined || !Number.isFinite(n) ? '?' : Math.round(n).toLocaleString('pt-BR')
@@ -328,6 +402,25 @@ export const FARM_SCHEMA = `{
   "xp":      [{ "skill": "Nome da habilidade", "amount": "fórmula" }],
   "formulas":[{ "name": "variavel", "label": "rótulo", "expr": "fórmula" }]
 }`
+
+function farmHelpText(fns: string): string {
+  return `
+## Como montar um farm no app
+O app calcula farms como uma planilha. Quando o usuário pedir para criar, corrigir ou ajustar um farm, explique em poucas linhas e devolva o farm completo em UM bloco de código marcado como rplfarm:
+\`\`\`rplfarm
+{ ... }
+\`\`\`
+Formato (JSON válido, sem comentários):
+${FARM_SCHEMA}
+Regras do farm:
+- rhythm.mode: "run" (quantidades de uma run; minutes = duração da run), "hour" (quantidades de 1 hora), "action" (quantidades de uma ação × actionsPerHour), "recurring" (minutes = duração, recurrence = minutos até poder repetir).
+- items: direction "out" = o que você ganha, "in" = o que você gasta. Deixe "price" vazio ("") para usar o preço do Mercado Geral pelo wikiName (nome exato da página do item na RuneScape Wiki, em inglês). Só preencha price para itens sem preço de mercado. "sold": true aplica a taxa de 2% do Mercado. "chance" vazio = sempre; para drop raro use CHANCE(1; 500).
+- Fórmulas no padrão do Excel em português: vírgula decimal (2,5), ponto e vírgula entre argumentos, ex.: ARRED(minutos / 3; 0). Use só as funções abaixo e as variáveis criadas em inputs, formulas e no "name" dos itens (o preço do item vira preco_<name>).
+- Variáveis prontas: minutos, acoes_por_hora, recorrencia, receita, taxa, custo, drops, lucro, lucro_garantido, lucro_hora, xp_hora, roi. Não crie variáveis com esses nomes.
+- Nomes de variáveis: minúsculas, números e _ (ex.: kills_por_run).
+Funções disponíveis:
+${fns}`
+}
 
 export function buildSystemPrompt(ctx: PromptContext): string {
   const fns = FUNCTION_DOCS.map((f) => `- ${f.signature}: ${f.description}`).join('\n')
@@ -382,12 +475,12 @@ Responda sempre em português do Brasil, de forma direta e prática. Hoje é ${c
 Ajude com: formas de ganhar dinheiro, leveling (subir de nível) e criação, explicação ou correção de farms do app.
 
 Regras:
-- Baseie-se nos guias da RuneScape Wiki listados abaixo e nos dados do usuário. Se não souber algo ou não estiver nos dados, diga que não tem certeza; não invente números de lucro, XP ou preços.
-- Valores de lucro dos guias vêm da wiki e mudam com o Mercado Geral; recomende conferir no app.
-- Use os nomes oficiais em inglês dos itens e locais quando citar (o jogo do usuário pode estar em inglês), com a tradução entre parênteses quando ajudar.
+- Use os números da seção "Dados do app" (preços de agora e lucro por hora calculados pelo app) e os guias da RuneScape Wiki listados abaixo. Se algo não estiver nos dados, diga que não tem certeza; não invente números de lucro, XP ou preços.
+- Fatos do Mercado Geral do RS3: compra e venda por ofertas; limite de compra por item a cada 4 horas; taxa de 2% na venda (itens abaixo de 50 gp não pagam).
+- Cite os itens com o nome em português e o nome em inglês entre parênteses, ex.: Barra de aço (Steel bar).
 - Respostas curtas: no máximo uns 3 parágrafos ou uma lista, salvo se o usuário pedir detalhes.
 
-## Perfil do jogador
+${ctx.appData ? `## Dados do app (use estes números)\n${ctx.appData}\n\n` : ''}## Perfil do jogador
 ${ctx.profile.members ? 'Membro (assinante).' : 'Conta grátis (sem assinatura): só recomende métodos para não membros.'}
 Níveis: ${levels || 'não informados (pergunte se for importante)'}
 
@@ -399,22 +492,7 @@ ${farms}
 
 ## Registros do usuário
 ${runs}
-${attached}
-## Como montar um farm no app
-O app calcula farms como uma planilha. Quando o usuário pedir para criar, corrigir ou ajustar um farm, explique em poucas linhas e devolva o farm completo em UM bloco de código marcado como rplfarm:
-\`\`\`rplfarm
-{ ... }
-\`\`\`
-Formato (JSON válido, sem comentários):
-${FARM_SCHEMA}
-Regras do farm:
-- rhythm.mode: "run" (quantidades de uma run; minutes = duração da run), "hour" (quantidades de 1 hora), "action" (quantidades de uma ação × actionsPerHour), "recurring" (minutes = duração, recurrence = minutos até poder repetir).
-- items: direction "out" = o que você ganha, "in" = o que você gasta. Deixe "price" vazio ("") para usar o preço do Mercado Geral pelo wikiName (nome exato da página do item na RuneScape Wiki, em inglês). Só preencha price para itens sem preço de mercado. "sold": true aplica a taxa de 2% do Mercado. "chance" vazio = sempre; para drop raro use CHANCE(1; 500).
-- Fórmulas no padrão do Excel em português: vírgula decimal (2,5), ponto e vírgula entre argumentos, ex.: ARRED(minutos / 3; 0). Use só as funções abaixo e as variáveis criadas em inputs, formulas e no "name" dos itens (o preço do item vira preco_<name>).
-- Variáveis prontas: minutos, acoes_por_hora, recorrencia, receita, taxa, custo, drops, lucro, lucro_garantido, lucro_hora, xp_hora, roi. Não crie variáveis com esses nomes.
-- Nomes de variáveis: minúsculas, números e _ (ex.: kills_por_run).
-Funções disponíveis:
-${fns}`
+${attached}${ctx.farmHelp ? farmHelpText(fns) : ''}`
 }
 
 // ---------------- resposta da IA ----------------
@@ -451,7 +529,7 @@ export function splitReply(content: string): ReplyPart[] {
   return parts
 }
 
-// ---------------- OpenRouter ----------------
+// ---------------- modelo local (Ollama) ----------------
 
 export interface ChatMessage {
   role: 'user' | 'assistant'
@@ -459,7 +537,6 @@ export interface ChatMessage {
 }
 
 export interface ChatRequest {
-  /** Identificador do pedido (para cancelar). */
   id: string
   messages: ChatMessage[]
   /** Farm anexado à pergunta. */
@@ -471,29 +548,54 @@ export interface ChatReply {
   model: string
   /** Guias da wiki usados como contexto. */
   guides: string[]
+  /** Quanto tempo o modelo levou (segundos). */
+  seconds: number | null
+  /** Velocidade de escrita (tokens por segundo). */
+  tokensPerSecond: number | null
 }
 
-export interface KeyStatus {
-  hasKey: boolean
-  /** Chave mascarada para exibição (ex.: sk-or-v1-…a1b2). */
-  masked: string
-  /** O Windows consegue criptografar a chave neste computador. */
-  canEncrypt: boolean
-}
-
-export interface KeyInfo {
-  label: string
-  freeTier: boolean
-  freeUsed: number | null
-  freeLimit: number | null
-  freeRemaining: number | null
-}
-
-export interface AiModel {
-  id: string
+export interface LocalModel {
   name: string
-  contextLength: number | null
-  free: boolean
+  sizeBytes: number | null
+  /** Ex.: "5.1B". */
+  params: string
+  /** Ex.: "Q4_K_M". */
+  quant: string
+}
+
+export interface LocalStatus {
+  /** O Ollama está aberto e respondendo. */
+  running: boolean
+  version: string | null
+  models: LocalModel[]
+}
+
+/** Situação da IA para a tela: está pronta? Se não, o que falta. */
+export interface AiStatus {
+  provider: AiProvider
+  /** Dá para conversar agora. */
+  ready: boolean
+  /** Nome do modelo para mostrar. */
+  modelName: string
+  /** Modelo do app: arquivo já baixado? */
+  installed: boolean
+  sizeBytes: number | null
+  /** Tamanho do download (GB) quando ainda não foi baixado. */
+  downloadGb: number | null
+  /** Onde rodou da última vez: "CUDA", "Vulkan", "processador"… (null = ainda não carregou). */
+  device: string | null
+  /** Só Ollama. */
+  ollama: LocalStatus | null
+}
+
+/** Progresso do download de um modelo. */
+export interface PullProgress {
+  model: string
+  status: string
+  /** 0 a 100, ou null quando não dá para saber. */
+  percent: number | null
+  done: boolean
+  error: string | null
 }
 
 /** Mantém só as últimas mensagens para caber no limite do modelo. */
@@ -510,40 +612,3 @@ export function trimHistory(msgs: ChatMessage[], maxMessages = 12, maxChars = 24
   while (out.length && out[0].role !== 'user') out.shift()
   return out
 }
-
-const PREFERRED = [/deepseek/i, /qwen/i, /llama-3\.3|llama-4/i, /gemma/i, /mistral/i]
-
-/** Escolhe um modelo gratuito razoável quando o usuário não escolheu nenhum. */
-export function pickDefaultModel(models: AiModel[]): string {
-  const free = models.filter((m) => m.free)
-  for (const re of PREFERRED) {
-    const hit = free
-      .filter((m) => re.test(m.id))
-      .sort((a, b) => (b.contextLength ?? 0) - (a.contextLength ?? 0))[0]
-    if (hit) return hit.id
-  }
-  return free.sort((a, b) => (b.contextLength ?? 0) - (a.contextLength ?? 0))[0]?.id ?? ''
-}
-
-/** Modelos grátis de reserva (outros provedores), para quando o escolhido estiver sobrecarregado. */
-export function fallbackModels(models: AiModel[], chosen: string, n = 2): string[] {
-  const free = models.filter((m) => m.free && m.id !== chosen)
-  const out: string[] = []
-  const vendor = (id: string) => id.split('/')[0]
-  for (const re of PREFERRED) {
-    const hit = free
-      .filter((m) => re.test(m.id) && !out.includes(m.id) && vendor(m.id) !== vendor(chosen))
-      .sort(
-        (a, b) =>
-          Number(b.id.endsWith(':free')) - Number(a.id.endsWith(':free')) ||
-          (b.contextLength ?? 0) - (a.contextLength ?? 0)
-      )[0]
-    if (hit) out.push(hit.id)
-    if (out.length >= n) break
-  }
-  return out
-}
-
-export const maskKey = (k: string): string => (k.length > 14 ? `${k.slice(0, 9)}…${k.slice(-4)}` : '••••')
-
-export const KEY_RE = /^sk-or-[A-Za-z0-9_-]{16,200}$/

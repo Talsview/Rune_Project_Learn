@@ -1,4 +1,4 @@
-// Assistente: conversa com a IA (OpenRouter, chave do próprio usuário), recomendações calculadas
+// Assistente: conversa com a IA que roda no próprio PC (Ollama), recomendações calculadas
 // pelo app a partir dos guias da wiki (funciona sem IA). O perfil do jogador fica em Minha conta.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -18,7 +18,7 @@ import { filledLevels, skillPt, splitReply, type Recommendation } from '@shared/
 import { mmgToFarm } from '@shared/mmg'
 import { wikiPageUrl, type GuideStatus } from '@shared/market'
 import { Button, Card, EmptyState, Segmented } from '@renderer/components/ui'
-import { FarmProposal, KeySetup, Markdown, usageText } from '@renderer/components/AssistantParts'
+import { AiSetup, FarmProposal, Markdown, speedText } from '@renderer/components/AssistantParts'
 import { useToast } from '@renderer/components/Toast'
 import { useAssistant, type UiMessage } from '@renderer/lib/assistant'
 import { useSettings } from '@renderer/lib/settings'
@@ -63,12 +63,13 @@ const SUGGESTIONS = [
 function Chat() {
   const { settings } = useSettings()
   const { farms } = useFarms()
-  const { messages, busy, send, cancel, reset, key, usage, attachedId, setAttachedId } = useAssistant()
+  const { messages, busy, send, cancel, reset, ai, attachedId, setAttachedId } = useAssistant()
   const [text, setText] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const attached = farms.find((f) => f.id === attachedId) ?? null
-  const lastModel = [...messages].reverse().find((m) => m.model)?.model ?? ''
+  const lastReply = [...messages].reverse().find((m) => m.model)
+  const model = ai?.modelName ?? ''
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
@@ -87,23 +88,18 @@ function Chat() {
           }
         >
           Você escolheu usar o app sem IA. As <b>Recomendações</b> continuam funcionando. Para conversar com a
-          IA, escolha o OpenRouter em Configurações → Assistente.
+          IA, escolha “Modelo local” em Configurações → Assistente.
         </EmptyState>
       </Card>
     )
 
-  if (key && !key.hasKey)
+  if (ai && !ai.ready)
     return (
-      <Card title="Conecte o assistente (grátis)">
-        <p className="muted" style={{ marginTop: 0 }}>
-          O assistente usa modelos de IA gratuitos do OpenRouter, com uma chave sua. Cada pessoa tem o próprio
-          limite (50 perguntas por dia no plano grátis) e nada passa pelo criador do app.
-        </p>
-        <KeySetup />
+      <Card title={ai.provider === 'local' ? 'Ativar o assistente com IA?' : 'Prepare o Ollama'}>
+        <AiSetup />
         <p className="muted small" style={{ marginBottom: 0 }}>
-          Privacidade: ao perguntar, sua pergunta, seu perfil e um resumo dos seus farms e registros vão para
-          o OpenRouter e para o provedor do modelo. Alguns provedores de modelos gratuitos podem guardar as
-          conversas. Você pode desligar o envio dos registros em Configurações.
+          Privacidade: a pergunta, seu perfil e o resumo dos seus farms e registros ficam no seu computador.
+          Nada vai para a internet.
         </p>
       </Card>
     )
@@ -139,8 +135,8 @@ function Chat() {
         ))}
         {busy && (
           <div className="msg ai thinking" role="status">
-            <span className="spin" aria-hidden="true" /> Pensando… (modelos gratuitos podem levar até um
-            minuto)
+            <span className="spin" aria-hidden="true" /> Pensando no seu PC… (a primeira pergunta carrega o
+            modelo e pode levar até um minuto)
           </div>
         )}
       </div>
@@ -189,8 +185,10 @@ function Chat() {
             </select>
           </label>
           <span className="muted small chat-usage">
-            {(settings.assistant.model || lastModel || 'modelo automático').replace(/:free$/, ' (grátis)')}
-            {usageText(usage) && ` · ${usageText(usage)}`}
+            {model} · no seu PC, sem limite{ai?.device ? ` · ${ai.device}` : ''}
+            {lastReply && speedText(lastReply.seconds, lastReply.tokensPerSecond)
+              ? ` · ${speedText(lastReply.seconds, lastReply.tokensPerSecond)}`
+              : ''}
           </span>
           <Button
             variant="ghost"
@@ -254,7 +252,8 @@ function Message({ m, attached }: { m: UiMessage; attached: import('@shared/farm
       {(m.model || m.guides?.length) && (
         <details className="msg-meta">
           <summary>
-            {m.model?.replace(/:free$/, ' (grátis)')}
+            {m.model}
+            {speedText(m.seconds, m.tokensPerSecond) ? ` · ${speedText(m.seconds, m.tokensPerSecond)}` : ''}
             {m.guides?.length ? ` · ${m.guides.length} guias da wiki consultados` : ''}
           </summary>
           <p className="muted small">{m.guides?.join(' · ')}</p>

@@ -177,7 +177,7 @@ Motor: **math.js** (Apache-2.0) com funções perigosas desligadas e as funçõe
 6. **Resultados** sempre visíveis no topo: lucro por run e por hora, ROI, XP/h.
 7. **Registrar run**: leva o farm e os valores para os Registros; o farm passa a mostrar o GP/h real ao lado do estimado.
 
-## Ajuda da IA (OpenRouter, v0.6)
+## Ajuda da IA (modelo local pelo Ollama, desde a v0.8; OpenRouter na v0.6 e v0.7)
 
 | Ação | O que a IA faz | O que o app faz |
 |---|---|---|

@@ -4,6 +4,22 @@ Todas as mudanças relevantes do projeto. Formato baseado em [Keep a Changelog](
 
 ## [Não lançado]
 
+### Adicionado
+- **IA dentro do app** (motor llama.cpp pelo `node-llama-cpp`): o instalador continua leve e o usuário decide se quer IA. Na primeira vez, o Assistente pergunta **“Ativar o assistente com IA?”**: **Baixar e ativar (3,1 GB)**, uma vez só, com barra de progresso, pausa e continuação de onde parou; ou **Não usar IA**. Sem Ollama, sem chave, sem limite e sem internet depois de baixado.
+- **Onde rodar**: placa de vídeo ou **só processador** (não disputa a placa com o jogo). **Liberar a memória logo depois de cada resposta** ligado por padrão; “Manter carregado” deixa o modelo na memória por 5 minutos.
+- **Modelo do computador (.gguf)**: escolher um arquivo, por exemplo o modelo treinado.
+- **Exportar dados de treino**: gera, da RuneScape Wiki em **português e inglês**, conversas de nomes oficiais (tabela de traduções), receitas (materiais, nível, XP), guias de dinheiro (requisitos, esforço, o que entra e sai), uso dos “Dados do app” (vender × processar com os preços de agora, já com a taxa) e o que fazer em cada nível de cada habilidade, mais os exemplos aprovados; separa 5% para a prova e salva junto o **caderno do Google Colab** que treina o Gemma 4 E2B (Unsloth, LoRA) e exporta o `.gguf`.
+
+### Alterado
+- **Assistente com modelo local**: o OpenRouter saiu. A IA roda no próprio PC, **no app** (padrão) ou pelo **Ollama** (opção para quem já usa; padrão `gemma4:e2b`). Quem usava o OpenRouter passa sozinho para o modelo do app.
+- O assistente recebe os **números do app** para cada pergunta: preços de agora dos itens citados (em português ou inglês, aceitando plural) e os melhores métodos das habilidades citadas para o nível do jogador. Um modelo pequeno responde com dados reais em vez de inventar.
+- Contexto enxuto para modelo pequeno: 8 guias, 20 farms, histórico menor; as instruções de montar farm só vão quando a pergunta pede; tamanho do contexto ajustado à conversa (4 a 8 mil tokens); “pensar” desligado.
+- Tela do Assistente: passo a passo quando o Ollama está fechado ou o modelo não está instalado (**Baixar modelo** com barra de progresso, sem abrir o PowerShell); rodapé mostra o modelo, “no seu PC, sem limite” e quanto tempo levou cada resposta.
+- Configurações → Assistente: **Modelo local (Ollama)** ou Nenhuma; status do Ollama, lista dos modelos instalados e **Baixar outro modelo**.
+
+### Removido
+- OpenRouter, chave criptografada e contador de pedidos grátis. A chave antiga não é mais usada; dá para apagá-la em openrouter.ai/settings/keys.
+
 ## [0.7.0] - 2026-12-14
 
 ### Adicionado

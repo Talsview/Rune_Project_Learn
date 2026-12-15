@@ -1,12 +1,13 @@
-// Peças da tela do assistente: texto formatado, proposta de farm, configuração da chave e uso do dia.
+// Peças da tela do assistente: texto formatado, proposta de farm e preparação da IA local.
 import { useMemo, useState, type ReactNode } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   ExternalLink,
   FilePlus2,
-  KeyRound,
   PencilLine,
+  RefreshCw,
   Replace
 } from 'lucide-react'
 import {
@@ -17,7 +18,6 @@ import {
   validateFarm,
   type Farm
 } from '@shared/farms'
-import type { KeyInfo } from '@shared/assistant'
 import { Button } from './ui'
 import { useToast } from './Toast'
 import { useMarket } from '@renderer/lib/market'
@@ -252,97 +252,133 @@ export function FarmProposal({
   )
 }
 
-// ---------------- chave do OpenRouter ----------------
+// ---------------- modelo local (Ollama) ----------------
 
-const OR_KEYS = 'https://openrouter.ai/settings/keys'
+const OLLAMA_DOWNLOAD = 'https://ollama.com/download'
 
-export function KeySetup({ compact }: { compact?: boolean }) {
-  const toast = useToast()
-  const { refreshKey } = useAssistant()
-  const [value, setValue] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+/** "4,6 GB" */
+export const sizeText = (bytes: number | null): string =>
+  bytes ? (bytes / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' GB' : ''
 
-  const save = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      const info = await window.rpl.assistant.saveKey(value)
-      setValue('')
-      await refreshKey()
-      toast(
-        info.freeLimit !== null
-          ? `Chave conectada · ${info.freeRemaining ?? '?'} de ${info.freeLimit} pedidos grátis restantes hoje.`
-          : 'Chave conectada.',
-        { type: 'ok' }
-      )
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+/** "respondeu em 3,2 s · 48 tokens/s" */
+export function speedText(seconds: number | null | undefined, tps: number | null | undefined): string {
+  const parts: string[] = []
+  if (seconds) parts.push(`respondeu em ${seconds.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`)
+  if (tps) parts.push(`${Math.round(tps)} tokens/s`)
+  return parts.join(' · ')
+}
 
+export function PullBar() {
+  const { pull } = useAssistant()
+  if (!pull || pull.done) return null
   return (
-    <div className="key-setup">
-      {!compact && (
-        <ol className="steps">
-          <li>
-            <b>Crie uma conta grátis no OpenRouter.</b>{' '}
-            <a
-              href="#"
-              onClick={(e) => (e.preventDefault(), void window.rpl.openLink('https://openrouter.ai'))}
-            >
-              Abrir openrouter.ai <ExternalLink size={13} aria-hidden="true" />
-            </a>
-          </li>
-          <li>
-            <b>Em “Keys”, clique em “Create Key”</b> e copie a chave (começa com <code>sk-or-</code>).{' '}
-            <a href="#" onClick={(e) => (e.preventDefault(), void window.rpl.openLink(OR_KEYS))}>
-              Abrir página de chaves <ExternalLink size={13} aria-hidden="true" />
-            </a>
-          </li>
-          <li>
-            <b>Cole aqui.</b> O app testa a chave e guarda criptografada pelo Windows, só neste computador.
-          </li>
-        </ol>
-      )}
-      <form
-        className="key-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void save()
-        }}
-      >
-        <label className="sr-only" htmlFor="or-key">
-          Chave do OpenRouter
-        </label>
-        <input
-          id="or-key"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="sk-or-v1-…"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          aria-invalid={!!error}
-          aria-describedby={error ? 'or-key-err' : undefined}
-        />
-        <Button type="submit" variant="primary" icon={KeyRound} disabled={busy || !value.trim()}>
-          {busy ? 'Testando…' : 'Salvar e testar'}
-        </Button>
-      </form>
-      {error && (
-        <p id="or-key-err" className="field-error" role="alert">
-          {error}
-        </p>
-      )}
+    <div className="pull-progress" role="status">
+      <progress max={100} value={pull.percent ?? undefined} aria-label="Progresso do download" />
+      <span className="muted small num">
+        {pull.percent !== null ? `${pull.percent}% · ` : ''}
+        {pull.status}
+      </span>
+      <Button size="sm" variant="ghost" onClick={() => void window.rpl.assistant.cancelPull()}>
+        Pausar
+      </Button>
     </div>
   )
 }
 
-/** "38 de 50 pedidos grátis hoje" — IHC: status sempre visível. */
-export function usageText(u: KeyInfo | null): string {
-  if (!u || u.freeLimit === null) return ''
-  return `${u.freeRemaining ?? '?'} de ${u.freeLimit} pedidos grátis restantes hoje`
+/**
+ * O que falta para conversar: baixar o modelo do app (uma vez) ou, no modo Ollama, abrir o Ollama e
+ * baixar o modelo. Mostra só o que falta; some quando está tudo pronto.
+ */
+export function AiSetup() {
+  const { settings, update } = useSettings()
+  const { ai, refreshAi, pull, startPull } = useAssistant()
+  const [checking, setChecking] = useState(false)
+  const a = settings.assistant
+  if (!ai || ai.ready) return null
+  const downloading = !!pull && !pull.done
+
+  if (ai.provider === 'local')
+    return (
+      <div className="key-setup">
+        <p style={{ marginTop: 0 }}>
+          O modelo <b>{ai.modelName}</b> roda no seu computador. Ele é baixado <b>uma vez só</b>
+          {ai.downloadGb ? ` (${ai.downloadGb.toLocaleString('pt-BR')} GB)` : ''} e depois funciona sem
+          internet, sem chave e sem limite. A placa de vídeo só é usada enquanto ele escreve a resposta.
+        </p>
+        <p className="muted small">
+          Se preferir não usar IA, o Descobrir, as recomendações, os preços e os farms continuam funcionando
+          normalmente.
+        </p>
+        {downloading ? (
+          <PullBar />
+        ) : (
+          <div className="row-actions">
+            <Button variant="primary" icon={Download} onClick={() => void startPull('')}>
+              {pull?.error ? 'Continuar o download' : 'Baixar e ativar'}
+              {ai.downloadGb ? ` (${ai.downloadGb.toLocaleString('pt-BR')} GB)` : ''}
+            </Button>
+            <Button variant="ghost" onClick={() => void update({ assistant: { ...a, provider: 'none' } })}>
+              Não usar IA
+            </Button>
+          </div>
+        )}
+        {pull?.error && (
+          <p className="field-error" role="alert">
+            {pull.error}
+          </p>
+        )}
+      </div>
+    )
+
+  // Ollama
+  const o = ai.ollama
+  const check = async () => {
+    setChecking(true)
+    await refreshAi()
+    setChecking(false)
+  }
+  return (
+    <div className="key-setup">
+      <ol className="steps">
+        <li className={o?.running ? 'done' : ''}>
+          <b>Instale e abra o Ollama.</b>{' '}
+          {o?.running ? (
+            <span className="good-text">
+              <CheckCircle2 size={14} aria-hidden="true" /> Aberto{o.version ? ` (versão ${o.version})` : ''}
+            </span>
+          ) : (
+            <a href="#" onClick={(e) => (e.preventDefault(), void window.rpl.openLink(OLLAMA_DOWNLOAD))}>
+              Baixar o Ollama <ExternalLink size={13} aria-hidden="true" />
+            </a>
+          )}
+        </li>
+        <li className={ai.installed ? 'done' : ''}>
+          <b>Baixe o modelo {ai.modelName}.</b>
+        </li>
+      </ol>
+      {downloading ? (
+        <PullBar />
+      ) : (
+        <div className="row-actions">
+          {!o?.running ? (
+            <Button variant="primary" icon={RefreshCw} onClick={() => void check()} disabled={checking}>
+              {checking ? 'Conferindo…' : 'Já abri, conferir de novo'}
+            </Button>
+          ) : (
+            <Button variant="primary" icon={Download} onClick={() => void startPull(ai.modelName)}>
+              Baixar modelo
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => void update({ assistant: { ...a, provider: 'local' } })}>
+            Usar o modelo do app (sem Ollama)
+          </Button>
+        </div>
+      )}
+      {pull?.error && (
+        <p className="field-error" role="alert">
+          {pull.error}
+        </p>
+      )}
+    </div>
+  )
 }
