@@ -302,3 +302,107 @@ function withProcess(
     }
   }
 }
+
+// ---------------- dados para o assistente ----------------
+
+const EFFORT_PT: Record<string, string> = { low: 'baixo', moderate: 'moderado', high: 'alto' }
+
+const fmtN = (n: number | null | undefined): string =>
+  n === null || n === undefined || !Number.isFinite(n) ? '?' : Math.round(n).toLocaleString('pt-BR')
+
+/** Itens citados na pergunta (nome em português ou inglês), os mais longos primeiro. */
+export function itemsInText(text: string, max = 6): { en: string; pt: string | null }[] {
+  const t = ` ${normName(text)} `
+  const hits: { e: Entry; len: number }[] = []
+  for (const e of load().entries) {
+    if (!e.ge) continue
+    const names = [e.nEn, e.nPt].filter((n) => n.length >= 4)
+    // aceita plural em cada palavra: "pontas de flecha de aço" acha "ponta de flecha de aço"
+    const m = names.find((n) => {
+      const first = n.split(' ')[0]
+      if (!t.includes(` ${first}`)) return false
+      const re = new RegExp(
+        ` ${n
+          .split(' ')
+          .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + 's?')
+          .join(' ')} `
+      )
+      return re.test(t)
+    })
+    if (m) hits.push({ e, len: m.length })
+  }
+  hits.sort((a, b) => b.len - a.len)
+  const out: Entry[] = []
+  for (const h of hits) {
+    // "barra de aço" já cobre "aço"; evita repetir pedaços do mesmo nome
+    if (out.some((o) => o.nEn.includes(h.e.nEn) || (h.e.nPt && o.nPt.includes(h.e.nPt)))) continue
+    out.push(h.e)
+    if (out.length >= max) break
+  }
+  return out.map((e) => ({ en: e.en, pt: e.pt }))
+}
+
+/**
+ * Números do app para a pergunta: preços de agora dos itens citados e, para cada habilidade citada,
+ * os melhores métodos para o nível do jogador. É isso que deixa um modelo pequeno responder com dados reais.
+ */
+export function contextForQuestion(question: string): string {
+  const lines: string[] = []
+  const price = priceFn()
+  const label = (en: string, pt: string | null) => (pt ? `${pt} (${en})` : en)
+  const items = itemsInText(question)
+  if (items.length) {
+    lines.push(
+      'Preços de agora no Mercado Geral (compra = quanto custa comprar; venda = quanto recebe vendendo):'
+    )
+    for (const it of items) {
+      const p = price(it.en)
+      lines.push(
+        p
+          ? `- ${label(it.en, it.pt)}: compra ${fmtN(p.buy)} gp, venda ${fmtN(p.sell)} gp, negociados por dia ${fmtN(p.volD)}, limite de compra ${fmtN(p.limit)} a cada 4 h`
+          : `- ${label(it.en, it.pt)}: sem preço no Mercado agora`
+      )
+    }
+  }
+  const q = normName(question)
+  const skillsAsked = RS3_SKILLS.filter(
+    (s) => q.includes(normName(s.pt)) || q.includes(normName(s.en))
+  ).slice(0, 2)
+  const names = new Map(load().names.map(([en, pt]) => [en.toLowerCase(), pt]))
+  const nm = (en: string) => label(en, names.get(en.toLowerCase()) ?? null)
+  for (const sk of skillsAsked) {
+    let plan: SkillPlan
+    try {
+      plan = bySkill(sk.en, true)
+    } catch {
+      continue
+    }
+    lines.push(
+      `Melhores métodos de ${sk.pt} para o nível ${plan.level ?? '(não informado)'} do jogador, com os preços de agora:`
+    )
+    for (const g of plan.guides.slice(0, 4))
+      lines.push(
+        `- Guia da wiki "${g.activity}${g.version ? ' (' + g.version + ')' : ''}": ${fmtN(g.gpPerHour)} gp/h, esforço ${EFFORT_PT[g.effort ?? ''] ?? '?'}, produz ${g.outputs
+          .slice(0, 2)
+          .map((o) => `${nm(o.name)} ~${fmtN(o.perHour)}/h`)
+          .join(', ')}`
+      )
+    for (const r of plan.recipes?.rows.slice(0, 4) ?? [])
+      lines.push(
+        `- Receita: comprar ${[r.start, ...(r.with ?? [])].map(nm).join(' + ')} e fazer ${r.steps.slice(1).map(nm).join(' → ')}: ${fmtN(r.gpPerHour)} gp/h (${fmtN(r.profit)} por unidade, ${fmtN(r.rate)} por hora, nível ${r.level})`
+      )
+    if (!plan.guides.length && !plan.recipes?.rows.length)
+      lines.push('- Nada desta habilidade dá lucro com os preços de agora para o nível do jogador.')
+  }
+  return lines.join('\n')
+}
+
+/** Tudo que o gerador de dados de treino precisa: receitas, nomes, guias (com os preços de agora) e preços. */
+export function datasetSource(): Omit<import('../shared/dataset').DatasetInput, 'approved'> {
+  const c = load()
+  const price = priceFn()
+  const guides = guideRowsCached()
+    .map((g) => evaluateGuide(g, price, {}))
+    .filter((o): o is GuideOption => !!o)
+  return { names: c.names, recipes: c.recipes, guides, price }
+}

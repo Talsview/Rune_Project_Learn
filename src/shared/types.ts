@@ -22,13 +22,12 @@ import { DEFAULT_BOSS, type BossConfig } from './boss'
 import {
   DEFAULT_ASSISTANT,
   DEFAULT_PROFILE,
-  type AiModel,
   type AssistantSettings,
   type ChatReply,
   type ChatRequest,
-  type KeyInfo,
-  type KeyStatus,
+  type AiStatus,
   type PlayerProfile,
+  type PullProgress,
   type Recommendation
 } from './assistant'
 
@@ -160,13 +159,16 @@ export interface RplApi {
   }
 
   assistant: {
-    keyStatus(): Promise<KeyStatus>
-    /** Confere a chave no OpenRouter e, se válida, guarda criptografada. */
-    saveKey(key: string): Promise<KeyInfo>
-    clearKey(): Promise<KeyStatus>
-    /** Uso do plano grátis hoje (null se não há chave). */
-    keyInfo(): Promise<KeyInfo | null>
-    models(force?: boolean): Promise<AiModel[]>
+    /** A IA está pronta? Modelo baixado? Ollama aberto? */
+    status(): Promise<AiStatus>
+    /** Começa a baixar o modelo escolhido (o progresso chega por onPull). */
+    pull(model: string): Promise<boolean>
+    cancelPull(): Promise<void>
+    /** Escolhe um arquivo .gguf do computador (ex.: o modelo treinado). */
+    pickModelFile(): Promise<string | null>
+    /** Libera a memória do modelo do app. */
+    unload(): Promise<void>
+    onPull(cb: (p: PullProgress) => void): () => void
     chat(req: ChatRequest): Promise<ChatReply>
     cancel(id: string): Promise<void>
     recommend(opts: { query?: string; onlyEligible?: boolean }): Promise<Recommendation[]>
@@ -175,6 +177,13 @@ export interface RplApi {
     /** Exporta os exemplos aprovados como .jsonl. Devolve o caminho ou null se cancelou. */
     exportExamples(): Promise<string | null>
     clearExamples(): Promise<number>
+    /** Gera os dados de treino (wiki em português e inglês) e o caderno do Colab numa pasta. */
+    exportDataset(): Promise<{
+      dir: string
+      train: number
+      test: number
+      summary: Record<string, number>
+    } | null>
   }
 
   data: {
