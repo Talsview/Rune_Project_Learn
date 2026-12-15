@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Monitor,
   Moon,
@@ -8,9 +8,10 @@ import {
   DatabaseBackup,
   BookOpen,
   Bot,
+  Cpu,
   Ban,
+  Download,
   RefreshCw,
-  Trash2,
   FileDown
 } from 'lucide-react'
 import {
@@ -25,9 +26,9 @@ import { timeAgo } from '@renderer/lib/market'
 import { Button, Card, Segmented } from '@renderer/components/ui'
 import { useSettings } from '@renderer/lib/settings'
 import { useToast } from '@renderer/components/Toast'
-import { KeySetup, usageText } from '@renderer/components/AssistantParts'
+import { PullBar, sizeText } from '@renderer/components/AssistantParts'
 import { useAssistant } from '@renderer/lib/assistant'
-import type { AiModel, AiProvider } from '@shared/assistant'
+import { DEFAULT_LOCAL_MODEL, LOCAL_MODELS, type AiDevice, type AiProvider } from '@shared/assistant'
 import type { CatalogStatus, ItemNameMode } from '@shared/types'
 
 export function Configuracoes() {
@@ -298,37 +299,20 @@ export function Configuracoes() {
 function AssistantSettingsCard() {
   const { settings, update } = useSettings()
   const toast = useToast()
-  const { key, usage, refreshKey } = useAssistant()
+  const { ai, refreshAi, pull, startPull } = useAssistant()
   const a = settings.assistant
-  const [models, setModels] = useState<AiModel[]>([])
-  const [modelsErr, setModelsErr] = useState('')
-  const [changing, setChanging] = useState(false)
   const [examples, setExamples] = useState(0)
-
-  const loadModels = useCallback(async (force = false) => {
-    try {
-      setModels(await window.rpl.assistant.models(force))
-      setModelsErr('')
-    } catch (e) {
-      setModelsErr((e as Error).message)
-    }
-  }, [])
+  const [custom, setCustom] = useState('')
 
   useEffect(() => {
-    if (a.provider === 'openrouter') void loadModels()
+    void refreshAi()
     window.rpl.assistant
       .examplesCount()
       .then(setExamples)
       .catch(() => {})
-  }, [a.provider, loadModels])
+  }, [a.provider, refreshAi])
 
   const set = (patch: Partial<typeof a>) => void update({ assistant: { ...a, ...patch } })
-
-  const removeKey = async () => {
-    await window.rpl.assistant.clearKey()
-    await refreshKey()
-    toast('Chave apagada deste computador.', { type: 'ok' })
-  }
 
   const exportEx = async () => {
     try {
@@ -339,8 +323,39 @@ function AssistantSettingsCard() {
     }
   }
 
-  const free = models.filter((m) => m.free)
-  const current = a.model && !free.some((m) => m.id === a.model) ? [{ id: a.model, name: a.model }] : []
+  const installed = ai?.ollama?.models ?? []
+  const options = installed.some((m) => m.name === a.model || m.name === a.model + ':latest')
+    ? installed
+    : [{ name: a.model, sizeBytes: null, params: '', quant: '' }, ...installed]
+  const downloading = !!pull && !pull.done
+
+  const [dataset, setDataset] = useState<{ dir: string; train: number; test: number } | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const exportDataset = async () => {
+    setExporting(true)
+    try {
+      const r = await window.rpl.assistant.exportDataset()
+      if (r) {
+        setDataset(r)
+        toast(
+          `Dados de treino salvos (${r.train.toLocaleString('pt-BR')} conversas). Veja o LEIA-ME.txt na pasta.`,
+          {
+            type: 'ok',
+            timeout: 8000
+          }
+        )
+      }
+    } catch (e) {
+      toast('Não consegui gerar os dados: ' + (e as Error).message, { type: 'err' })
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const pickFile = async () => {
+    const path = await window.rpl.assistant.pickModelFile()
+    if (path) set({ localModel: 'arquivo', localPath: path })
+  }
 
   return (
     <Card title="Assistente">
@@ -348,95 +363,221 @@ function AssistantSettingsCard() {
         <div>
           <b>Inteligência artificial</b>
           <p className="muted small" style={{ margin: 0 }}>
-            “Nenhuma” deixa só as recomendações calculadas pelo app, sem enviar nada para a internet.
+            “No app”: o modelo roda dentro do RuneProjectLearn, baixado uma vez. “Ollama”: para quem já usa o
+            Ollama. “Nenhuma”: só as recomendações calculadas pelo app. Nada da conversa sai do seu PC.
           </p>
         </div>
         <Segmented<AiProvider>
-          label="Provedor de IA"
+          label="Onde a IA roda"
           value={a.provider}
           onChange={(provider) => set({ provider })}
           options={[
-            { value: 'openrouter', label: 'OpenRouter (grátis)', icon: Bot },
+            { value: 'local', label: 'No app', icon: Cpu },
+            { value: 'ollama', label: 'Ollama', icon: Bot },
             { value: 'none', label: 'Nenhuma', icon: Ban }
           ]}
         />
       </div>
 
-      {a.provider === 'openrouter' && (
+      {a.provider === 'local' && (
         <>
-          <div className="settings-row">
-            <div>
-              <b>Chave do OpenRouter</b>
-              <p className="muted small" style={{ margin: 0 }}>
-                {key?.hasKey
-                  ? `${key.masked} · criptografada pelo Windows${usageText(usage) ? ' · ' + usageText(usage) : ''}`
-                  : 'Nenhuma chave neste computador.'}
-                {key && !key.canEncrypt && (
-                  <span className="field-error">
-                    {' '}
-                    O Windows não liberou a criptografia; a chave não pode ser salva.
-                  </span>
-                )}
-              </p>
-            </div>
-            {key?.hasKey && !changing && (
-              <div className="row-actions">
-                <Button onClick={() => setChanging(true)}>Trocar</Button>
-                <Button variant="ghost" icon={Trash2} onClick={removeKey}>
-                  Apagar
-                </Button>
-              </div>
-            )}
-          </div>
-          {(!key?.hasKey || changing) && (
-            <div style={{ marginBottom: 12 }}>
-              <KeySetup compact={!!key?.hasKey} />
-              {changing && (
-                <Button variant="ghost" size="sm" onClick={() => setChanging(false)}>
-                  Cancelar troca
-                </Button>
-              )}
-            </div>
-          )}
-
           <div className="settings-row">
             <div>
               <b>Modelo</b>
               <p className="muted small" style={{ margin: 0 }}>
-                Só aparecem modelos gratuitos (a lista muda com o tempo). “Automático” escolhe um bom para
-                você.
-                {modelsErr && <span className="field-error"> {modelsErr}</span>}
+                {a.localModel === 'arquivo'
+                  ? `Arquivo: ${a.localPath}`
+                  : (LOCAL_MODELS.find((m) => m.id === a.localModel)?.note ?? '')}{' '}
+                {ai?.provider === 'local' &&
+                  (ai.installed
+                    ? `· ${a.localModel === 'arquivo' ? 'encontrado' : 'baixado'}${ai.sizeBytes ? ` (${sizeText(ai.sizeBytes)})` : ''}`
+                    : a.localModel === 'arquivo'
+                      ? '· arquivo não encontrado'
+                      : `· ainda não baixado (${ai.downloadGb?.toLocaleString('pt-BR')} GB)`)}
               </p>
+              {downloading && <PullBar />}
+              {pull?.error && (
+                <p className="field-error" role="alert">
+                  {pull.error}
+                </p>
+              )}
             </div>
             <div className="row-actions">
               <select
-                aria-label="Modelo de IA"
-                value={a.model}
-                onChange={(e) => set({ model: e.target.value })}
-                style={{ maxWidth: 300 }}
+                aria-label="Modelo do app"
+                value={a.localModel}
+                onChange={(e) =>
+                  e.target.value === 'arquivo' ? void pickFile() : set({ localModel: e.target.value })
+                }
+                style={{ maxWidth: 260 }}
               >
-                <option value="">Automático</option>
-                {[...current, ...free].map((m) => (
+                {LOCAL_MODELS.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name.replace(/\s*\(free\)$/i, '')}
+                    {m.name}
                   </option>
                 ))}
+                <option value="arquivo">
+                  {a.localModel === 'arquivo' ? 'Arquivo do computador' : 'Arquivo do computador (.gguf)…'}
+                </option>
               </select>
+              {a.localModel === 'arquivo' ? (
+                <Button variant="ghost" icon={FolderOpen} onClick={() => void pickFile()}>
+                  Trocar arquivo
+                </Button>
+              ) : (
+                !ai?.installed &&
+                !downloading && (
+                  <Button icon={Download} onClick={() => void startPull('')}>
+                    Baixar
+                  </Button>
+                )
+              )}
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div>
+              <b>Onde rodar</b>
+              <p className="muted small" style={{ margin: 0 }}>
+                Placa de vídeo responde mais rápido. “Só processador” é mais lento, mas não disputa a placa
+                com o jogo.{ai?.device ? ` Última resposta: ${ai.device}.` : ''}
+              </p>
+            </div>
+            <Segmented<AiDevice>
+              label="Onde rodar o modelo"
+              value={a.device}
+              onChange={(device) => set({ device })}
+              options={[
+                { value: 'auto', label: 'Placa de vídeo' },
+                { value: 'cpu', label: 'Só processador' }
+              ]}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div>
+              <b>Manter carregado entre perguntas</b>
+              <p className="muted small" style={{ margin: 0 }}>
+                Desligado (recomendado para quem joga ao mesmo tempo): a memória da placa é liberada logo
+                depois de cada resposta, e a pergunta seguinte demora alguns segundos a mais. Ligado: mais
+                rápido, libera depois de 5 minutos sem perguntas.
+              </p>
+            </div>
+            <label className="check-field" style={{ marginTop: 0 }}>
+              <input
+                type="checkbox"
+                checked={a.keepLoaded}
+                onChange={(e) => set({ keepLoaded: e.target.checked })}
+              />
+              Manter
+            </label>
+          </div>
+        </>
+      )}
+
+      {a.provider === 'ollama' && (
+        <>
+          <div className="settings-row">
+            <div>
+              <b>Ollama</b>
+              <p className="muted small" style={{ margin: 0 }}>
+                {ai?.ollama == null
+                  ? 'Conferindo…'
+                  : ai.ollama.running
+                    ? `Aberto${ai.ollama.version ? ` (versão ${ai.ollama.version})` : ''} · ${installed.length} modelo(s) instalado(s)`
+                    : 'Fechado ou não instalado. Abra o app Ollama (ícone perto do relógio) ou instale em ollama.com/download.'}
+              </p>
+            </div>
+            <div className="row-actions">
+              {ai?.ollama && !ai.ollama.running && (
+                <Button
+                  variant="ghost"
+                  icon={ExternalLink}
+                  onClick={() => void window.rpl.openLink('https://ollama.com/download')}
+                >
+                  Baixar o Ollama
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 iconOnly
                 icon={RefreshCw}
-                label="Atualizar lista de modelos"
-                onClick={() => void loadModels(true)}
+                label="Conferir de novo"
+                onClick={() => void refreshAi()}
               />
             </div>
           </div>
 
           <div className="settings-row">
             <div>
+              <b>Modelo no Ollama</b>
+              <p className="muted small" style={{ margin: 0 }}>
+                {DEFAULT_LOCAL_MODEL} é o recomendado para placas de 4 GB.
+              </p>
+            </div>
+            <div className="row-actions">
+              <select
+                aria-label="Modelo no Ollama"
+                value={a.model}
+                onChange={(e) => set({ model: e.target.value })}
+                style={{ maxWidth: 300 }}
+              >
+                {options.map((m) => (
+                  <option key={m.name} value={m.name}>
+                    {m.name}
+                    {m.sizeBytes ? ` · ${sizeText(m.sizeBytes)}` : ' · não instalado'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {ai?.ollama?.running && (
+            <div className="settings-row">
+              <div>
+                <b>Baixar outro modelo no Ollama</b>
+                <p className="muted small" style={{ margin: 0 }}>
+                  Nome do modelo (ex.: {DEFAULT_LOCAL_MODEL}, qwen3:1.7b). Fica disponível na lista acima.
+                </p>
+                {downloading && <PullBar />}
+                {pull?.error && (
+                  <p className="field-error" role="alert">
+                    {pull.error}
+                  </p>
+                )}
+              </div>
+              <form
+                className="row-actions"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void startPull(custom.trim() || a.model)
+                }}
+              >
+                <input
+                  aria-label="Nome do modelo para baixar"
+                  value={custom}
+                  onChange={(e) => setCustom(e.target.value)}
+                  placeholder={a.model}
+                  style={{ maxWidth: 200 }}
+                  spellCheck={false}
+                />
+                <Button type="submit" icon={Download} disabled={downloading}>
+                  Baixar
+                </Button>
+              </form>
+            </div>
+          )}
+        </>
+      )}
+
+      {a.provider !== 'none' && (
+        <>
+          <div className="settings-row">
+            <div>
               <b>Enviar resumo dos registros</b>
               <p className="muted small" style={{ margin: 0 }}>
-                Manda à IA um resumo dos últimos 30 dias (atividades e lucro) para respostas mais certeiras.
+                Dá ao modelo um resumo dos últimos 30 dias (atividades e lucro) para respostas mais certeiras.
+                Fica no seu PC.
               </p>
             </div>
             <label className="check-field" style={{ marginTop: 0 }}>
@@ -473,6 +614,28 @@ function AssistantSettingsCard() {
           </div>
         </>
       )}
+
+      <div className="settings-row">
+        <div>
+          <b>Treinar o modelo do app</b>
+          <p className="muted small" style={{ margin: 0 }}>
+            Gera os dados de treino a partir da RuneScape Wiki em <b>português e inglês</b> (nomes oficiais,
+            receitas, guias de dinheiro), dos preços de agora e dos exemplos aprovados, junto com o caderno do
+            Google Colab que treina o Gemma 4 E2B. O treino roda grátis no Colab (precisa de uns 8 GB de
+            placa).
+            {dataset && (
+              <span className="good-text">
+                {' '}
+                {dataset.train.toLocaleString('pt-BR')} conversas de treino e{' '}
+                {dataset.test.toLocaleString('pt-BR')} de prova salvas em {dataset.dir}.
+              </span>
+            )}
+          </p>
+        </div>
+        <Button icon={FileDown} onClick={() => void exportDataset()} disabled={exporting}>
+          {exporting ? 'Gerando…' : 'Exportar dados de treino'}
+        </Button>
+      </div>
     </Card>
   )
 }

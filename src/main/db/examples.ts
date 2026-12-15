@@ -40,3 +40,14 @@ export function examplesJsonl(): string {
     )
     .join('\n')
 }
+
+/** Exemplos aprovados com a resposta já no formato final (bloco rplfarm). */
+export function approvedExamples(): { question: string; answer: string }[] {
+  const rows = getDb()
+    .prepare('SELECT question, answer FROM ai_examples ORDER BY created_at')
+    .all() as unknown as {
+    question: string
+    answer: string
+  }[]
+  return rows.map((r) => ({ question: r.question, answer: '```rplfarm\n' + r.answer + '\n```' }))
+}

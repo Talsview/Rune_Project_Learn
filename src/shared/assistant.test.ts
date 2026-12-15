@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   buildSystemPrompt,
   parseSkillReqs,
-  fallbackModels,
-  pickDefaultModel,
   queryTerms,
   recommend,
   sanitizeAssistant,
@@ -11,8 +9,7 @@ import {
   splitReply,
   summarizeRuns,
   trimHistory,
-  KEY_RE,
-  maskKey,
+  wantsFarm,
   type GuideCandidate
 } from './assistant'
 import { evaluateFarm, sanitizeFarm, validateFarm } from './farms'
@@ -133,8 +130,12 @@ describe('contexto', () => {
       }),
       farms: [{ name: 'Ferro', mode: 'Por run', profitPerHour: 1_000_000, xpPerHour: null, errors: 1 }],
       attached: null,
-      runs: null
+      runs: null,
+      appData: '- Barra de aço (Steel bar): compra 1.590 gp',
+      farmHelp: true
     })
+    expect(p).toContain('## Dados do app')
+    expect(p).toContain('Barra de aço (Steel bar)')
     expect(p).toContain('Conta grátis')
     expect(p).toContain('Mining 70')
     expect(p).toContain('Mining iron')
@@ -165,46 +166,40 @@ describe('contexto', () => {
   })
 })
 
-describe('configurações e chave', () => {
-  it('saneia configurações', () => {
+describe('configurações do modelo local', () => {
+  it('saneia e leva quem usava o OpenRouter para o modelo do app', () => {
     expect(sanitizeAssistant({ provider: 'x', model: 'a b<script>' })).toMatchObject({
-      provider: 'openrouter',
-      model: ''
+      provider: 'local',
+      localModel: 'gemma4-e2b',
+      device: 'auto',
+      keepLoaded: false,
+      model: 'gemma4:e2b'
     })
-    expect(sanitizeAssistant({ provider: 'none', model: 'deepseek/deepseek-chat:free' })).toMatchObject({
-      provider: 'none',
-      model: 'deepseek/deepseek-chat:free'
+    expect(sanitizeAssistant({ provider: 'openrouter', model: 'deepseek/deepseek-chat:free' })).toMatchObject(
+      {
+        provider: 'local',
+        model: 'gemma4:e2b'
+      }
+    )
+    expect(sanitizeAssistant({ provider: 'ollama', model: 'qwen3:1.7b' })).toMatchObject({
+      provider: 'ollama',
+      model: 'qwen3:1.7b'
+    })
+    expect(sanitizeAssistant({ provider: 'none' }).provider).toBe('none')
+    // arquivo .gguf escolhido pelo usuário (ex.: o modelo treinado)
+    expect(
+      sanitizeAssistant({ localModel: 'arquivo', localPath: 'C:\\IA\\rpl.gguf', device: 'cpu' })
+    ).toMatchObject({ localModel: 'arquivo', localPath: 'C:\\IA\\rpl.gguf', device: 'cpu' })
+    expect(sanitizeAssistant({ localModel: 'arquivo', localPath: 'virus.exe' })).toMatchObject({
+      localModel: 'gemma4-e2b',
+      localPath: ''
     })
     expect(sanitizeProfile({ levels: { mining: 500, attack: 0, foo: 10 } }).levels).toEqual({ mining: 110 })
   })
-  it('escolhe um modelo gratuito', () => {
-    expect(
-      pickDefaultModel([
-        { id: 'openai/gpt-x', name: '', contextLength: 1e6, free: false },
-        { id: 'meta-llama/llama-3.3-70b-instruct:free', name: '', contextLength: 128_000, free: true },
-        { id: 'qwen/qwen3-8b:free', name: '', contextLength: 32_000, free: true }
-      ])
-    ).toBe('qwen/qwen3-8b:free')
-    expect(pickDefaultModel([])).toBe('')
-  })
-  it('reservas grátis de outros provedores', () => {
-    const list = [
-      { id: 'google/gemma-4-26b-a4b-it:free', name: '', contextLength: 128_000, free: true },
-      { id: 'google/gemma-4-31b-it:free', name: '', contextLength: 128_000, free: true },
-      { id: 'deepseek/deepseek-chat:free', name: '', contextLength: 64_000, free: true },
-      { id: 'qwen/qwen3-8b:free', name: '', contextLength: 32_000, free: true },
-      { id: 'openai/gpt-x', name: '', contextLength: 1e6, free: false }
-    ]
-    expect(fallbackModels(list, 'google/gemma-4-26b-a4b-it:free')).toEqual([
-      'deepseek/deepseek-chat:free',
-      'qwen/qwen3-8b:free'
-    ])
-  })
-  it('reconhece e mascara chaves', () => {
-    const k = 'sk-or-v1-0123456789abcdef0123'
-    expect(KEY_RE.test(k)).toBe(true)
-    expect(KEY_RE.test('sk-123')).toBe(false)
-    expect(maskKey(k)).toBe('sk-or-v1-…0123')
+  it('só manda as instruções de farm quando a pergunta pede', () => {
+    expect(wantsFarm('Monte um farm de lobos', false)).toBe(true)
+    expect(wantsFarm('O que é o Mercado Geral?', false)).toBe(false)
+    expect(wantsFarm('explique', true)).toBe(true)
   })
 })
 

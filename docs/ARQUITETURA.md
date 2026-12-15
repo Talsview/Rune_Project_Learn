@@ -24,7 +24,7 @@ Registro das decisões técnicas do RuneProjectLearn. Toda mudança de decisão 
 | 16 | 2026-12-13 | Conteúdo da wiki usado com **atribuição** (“Fonte: RuneScape Wiki” + link) e sem uso comercial | Licença Creative Commons da wiki (Weird Gloop indica CC BY-NC-SA 3.0) |
 | 17 | 2026-12-13 | GP/h do Painel e do estimado × real usam **só atividades com início e término** | Atividades sem horário (ex.: um drop) entram no lucro, mas não distorcem a média por hora |
 | 18 | 2026-12-13 | Boss sazonal configurado nas **preferências** e aviso por **notificação do Windows** (opcional) | O horário depende de cada evento; o jogador decide se quer ser avisado |
-| 19 | 2026-12-13 | Assistente via **OpenRouter** (modelos `:free`), **chave de cada usuário**; opção **Nenhuma** (sem IA) | Grátis para o usuário (50 pedidos/dia por conta) e sem custo para o autor; a chave nunca vai no executável |
+| 19 | 2026-12-13 | (substituída pela 45) Assistente via **OpenRouter** (modelos `:free`), **chave de cada usuário**; opção **Nenhuma** (sem IA) | Grátis para o usuário (50 pedidos/dia por conta) e sem custo para o autor; a chave nunca vai no executável |
 | 20 | 2026-12-13 | Chave guardada com **`safeStorage`** (DPAPI do Windows) num arquivo próprio; a interface só vê a versão mascarada | A chave não vai para backups, exportações ou para a interface |
 | 21 | 2026-12-13 | O app escolhe **12 guias** da wiki localmente (pergunta + níveis + lucro) e envia junto com perfil, farms e resumo de registros | Contexto pequeno e certeiro; funciona com modelos gratuitos pequenos |
 | 22 | 2026-12-13 | A IA devolve farms num bloco ` ```rplfarm ` (mesmo formato do `.rplfarm`, sem ids); o app valida, calcula e só salva com clique do usuário, com Desfazer | A IA nunca altera dados sozinha |
@@ -49,6 +49,11 @@ Registro das decisões técnicas do RuneProjectLearn. Toda mudança de decisão 
 | 42 | 2026-12-14 | Níveis importados dos **Recordes oficiais** (`m=hiscore/index_lite.ws?player=`), só pelo nome; tipo de conta continua manual | O RuneMetrics foi desligado em 10/11/2026; os Recordes são públicos e não pedem login; não informam se a conta é de membro |
 | 43 | 2026-12-14 | Perfil do jogador vira a tela **Minha conta** | O perfil serve a todo o app (Descobrir, recomendações, IA), não só ao Assistente |
 | 44 | 2026-12-14 | OpenRouter: 429 lido pelo corpo do erro (por dia, por minuto ou provedor) e pedido com `models` (escolhido + 2 grátis de outros provedores) | Modelos grátis populares ficam sobrecarregados no provedor; o fallback do próprio OpenRouter resolve em um pedido só |
+| 45 | 2026-12-14 | Assistente com **modelo local pelo Ollama** (`localhost:11434`, `/api/chat` com `think: false` e `num_ctx` de 4 a 8 mil); padrão `gemma4:e2b` | Sem chave, sem limite e sem internet; roda 100% na GTX 1650 de 4 GB do autor; o mesmo caminho serve para o modelo próprio treinado depois |
+| 47 | 2026-12-14 | IA **embutida** com `node-llama-cpp` (llama.cpp no processo principal, carregado só quando usado); modelo baixado do Hugging Face na primeira vez (`unsloth/gemma-4-E2B-it-GGUF`, Q4_K_M, 3,1 GB) para `modelos/` na pasta de dados | Instalador leve; quem não quer IA não baixa nada; não depende do Ollama |
+| 48 | 2026-12-14 | Memória do modelo **liberada logo depois de cada resposta** (padrão) e opção **só processador** | A IA não pode disputar a placa de vídeo com o jogo |
+| 49 | 2026-12-14 | Treino do modelo próprio no **Google Colab** (T4 grátis) com dados gerados pelo app da wiki em português e inglês; o app usa o `.gguf` resultante | O E2B precisa de ~8 GB para treinar; a GTX 1650 tem 4 GB |
+| 46 | 2026-12-14 | Cada pergunta leva os **números do app** (preços dos itens citados e melhores métodos das habilidades citadas) | Modelo pequeno sabe pouco do jogo; com os dados ele explica em vez de inventar |
 | 37 | 2026-12-14 | **Liquidez = negociados por dia**: o volume de cada hora (`/1h?timestamp=`) fica em `vol_hourly` e `prices.vol_d` é a soma das últimas 24 h (projetada enquanto houver menos horas) | Uma hora só oscila demais; o jogador pensa em “quanto vende por dia” |
 
 ## Camadas
@@ -132,7 +137,7 @@ Rune_Project_Learn/
 
 O banco fica em `runeprojectlearn.db` na pasta de dados do app. As migrations ficam em `src/main/db/migrations.ts` e a versão aplicada em `PRAGMA user_version`; uma migration publicada nunca é alterada, só se cria uma nova.
 
-A chave da IA **não** fica no banco: é guardada criptografada com `safeStorage` do Electron no arquivo `openrouter.key` da pasta de dados.
+A IA roda no próprio PC (Ollama); não há chave nem conta. A conversa não sai do computador.
 
 ## Serviços externos
 
@@ -145,7 +150,7 @@ A chave da IA **não** fica no banco: é guardada criptografada com `safeStorage
 | Receitas | Descobrir o que vale a pena (baixa sozinho na 1ª vez; depois toda semana) | `runescape.wiki/api.php?action=bucket` com `bucket('recipe')` |
 | Preços em tempo real | Preço de compra e de venda e volume por hora de todos os itens; lista oficial de itens e limites | `prices.runescape.wiki/api/v2/rs` (`/mapping`, `/latest`, `/1h`) |
 | Nomes em português | Busca e exibição em português (1ª vez e depois todo mês) | `secure.runescape.com/m=itemdb_rs/l=3/api/catalogue` (`category.json`, `items.json`) |
-| OpenRouter | Assistente | `openrouter.ai/api/v1/chat/completions` (formato OpenAI), `/key` (uso do plano grátis) e `/models` (lista de modelos gratuitos) |
+| Ollama (local) | Assistente | `localhost:11434`: `/api/version`, `/api/tags` (modelos instalados), `/api/chat` e `/api/pull` (baixar modelo, com progresso) |
 
 Regras: enviar `User-Agent` identificando o app, agrupar itens numa só requisição, atualizar preços no máximo a cada 5 minutos (padrão 10; configurável), histórico no máximo a cada 6 h por item, limites e guias uma vez por semana. Sem internet, o app usa os dados guardados e mostra a data deles.
 
