@@ -18,12 +18,14 @@ import type { IpcResult } from '../shared/types'
 import * as assistant from './assistant'
 import * as catalog from './catalog'
 import { fetchHiscores } from './services/hiscores'
+import { checkUpdate } from './services/updates'
 import { buildDataset, datasetSummary, toJsonl } from '../shared/dataset'
 import notebook from '../../training/treinar_rpl_colab.ipynb?raw'
+import notebookKaggle from '../../training/treinar_rpl_kaggle.ipynb?raw'
 import { RSN_RE } from '../shared/assistant'
 import { approvedExamples, saveExample, countExamples, examplesJsonl, clearExamples } from './db/examples'
 import { sanitizeFarm } from '../shared/farms'
-import type { ChatRequest } from '../shared/assistant'
+import type { ChatRequest, EvalProgress } from '../shared/assistant'
 
 let win: BrowserWindow | null = null
 
@@ -99,6 +101,7 @@ function registerIpc(): void {
     electron: process.versions.electron
   }))
   handle('settings:get', () => loadSettings())
+  handle('app:checkUpdate', () => checkUpdate(app.getVersion()))
   handle('settings:set', (patch: unknown) => {
     const p = (patch ?? {}) as Record<string, unknown>
     // trocou de modelo, de placa/processador ou desligou a IA: libera a memória do modelo carregado
@@ -225,6 +228,24 @@ function registerIpc(): void {
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
   })
   handle('ai:unload', () => assistant.unloadLocal())
+  handle('ai:compare', (count: unknown) => {
+    const n = Math.min(60, Math.max(4, Math.floor(Number(count) || 20)))
+    // roda em segundo plano; o progresso chega pelo canal ai:compareProgress
+    const send = (p: EvalProgress): void => win?.webContents.send('ai:compareProgress', p)
+    void assistant.compareModels(n, send).catch((e: unknown) =>
+      // erros antes de começar (nenhum modelo baixado, catálogo vazio) também aparecem na tela
+      send({
+        model: '',
+        done: 0,
+        total: 0,
+        finished: true,
+        error: e instanceof Error ? e.message : String(e),
+        results: []
+      })
+    )
+    return true
+  })
+  handle('ai:cancelCompare', () => assistant.cancelCompare())
   handle('ai:chat', (req: unknown) => assistant.chat((req ?? {}) as ChatRequest))
   handle('ai:cancel', (id: unknown) => assistant.cancel(String(id ?? '')))
   handle('ai:recommend', (opts: unknown) => {
@@ -271,6 +292,7 @@ function registerIpc(): void {
     writeFileSync(join(dir, 'rpl-treino.jsonl'), toJsonl(train), 'utf8')
     writeFileSync(join(dir, 'rpl-prova.jsonl'), toJsonl(test), 'utf8')
     writeFileSync(join(dir, 'treinar_rpl_colab.ipynb'), notebook, 'utf8')
+    writeFileSync(join(dir, 'treinar_rpl_kaggle.ipynb'), notebookKaggle, 'utf8')
     writeFileSync(
       join(dir, 'LEIA-ME.txt'),
       [
@@ -278,13 +300,15 @@ function registerIpc(): void {
         '',
         `rpl-treino.jsonl: ${train.length} conversas para treinar`,
         `rpl-prova.jsonl: ${test.length} conversas separadas para conferir o modelo depois`,
-        'treinar_rpl_colab.ipynb: caderno do Google Colab que treina o Gemma 4 E2B com esses dados',
+        'treinar_rpl_colab.ipynb: caderno do Google Colab que treina o Gemma 4 E2B e gera o adaptador (recomendado)',
+        'treinar_rpl_kaggle.ipynb: o mesmo no Kaggle (conta com placa de vídeo liberada)',
         '',
-        'Como usar:',
-        '1. Abra colab.research.google.com > Arquivo > Fazer upload de notebook > treinar_rpl_colab.ipynb',
+        'Como usar (Colab):',
+        '1. colab.research.google.com > Arquivo > Fazer upload de notebook > treinar_rpl_colab.ipynb',
         '2. Ambiente de execução > Alterar o tipo de ambiente de execução > GPU T4',
         '3. Rode as células na ordem; na etapa 2, envie os dois arquivos .jsonl',
-        '4. No fim, baixe o arquivo .gguf e escolha ele no app: Configurações > Assistente > Modelo > Arquivo do computador',
+        '4. A célula 9 guarda o adaptador (rpl-lora-gemma4-e2b.gguf) no seu Hugging Face e no Google Drive',
+        '5. No app: Configurações > Assistente > Modelo > Gemma 4 E2B + treino do app',
         '',
         'Conteúdo da RuneScape Wiki sob licença Creative Commons (atribuição).'
       ].join('\r\n'),
@@ -347,6 +371,14 @@ if (!app.requestSingleInstanceLock()) {
     )
     catalog.setNotify((channel) => win?.webContents.send(channel))
     setTimeout(() => catalog.scheduledSync(), 5000)
+    // versão nova no GitHub: avisa uma vez por abertura (sem internet ou repositório privado: fica quieto)
+    setTimeout(() => {
+      checkUpdate(app.getVersion())
+        .then((u) => {
+          if (u.newer) win?.webContents.send('app:update', u)
+        })
+        .catch(() => {})
+    }, 15_000)
     catalogTimer = setInterval(() => catalog.scheduledSync(), 3_600_000)
   })
 

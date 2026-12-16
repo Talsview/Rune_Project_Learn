@@ -4,11 +4,27 @@ Todas as mudanças relevantes do projeto. Formato baseado em [Keep a Changelog](
 
 ## [Não lançado]
 
+## [0.9.0] - 2026-12-16
+
+### Adicionado
+- **Modelo treinado do app**: em Configurações → Assistente, o modelo **Gemma 4 E2B + treino do app** baixa o mesmo modelo base e um **adaptador** pequeno treinado com os dados do RuneProjectLearn (Hugging Face `Talsview/rpl-gemma4-e2b`). Quem já baixou o base só baixa o adaptador.
+- **Comparar modelos**: faz as mesmas perguntas da prova (que o modelo não viu no treino) a cada modelo baixado e mostra a nota (números e nomes certos), a honestidade (admite quando não tem o dado) e o tempo de cada um, com as respostas para conferir.
+- **Instalador para Windows** (`RuneProjectLearn-0.9.0-instalador.exe`, com atalhos e escolha da pasta) e **versão portátil**. A IA usa a placa de vídeo pelo Vulkan (NVIDIA, AMD e Intel) ou só o processador; o instalador não leva os arquivos CUDA e fica bem menor.
+- **Aviso de versão nova**: ao abrir, o app confere o último Release no GitHub e avisa com o botão **Baixar**; em Configurações → Sobre há **Verificar atualizações**.
+
+### Alterado
+- O assistente recebe **fatos da wiki** em cada pergunta: receitas (nível, materiais, quanto faz por ação, XP), guias de dinheiro e preços dos itens citados, e o que fazer no nível do jogador em cada habilidade citada. Ex.: “Barra de aço: nível 20 em Metalurgia; 1× Minério de ferro, 1× Carvão mineral; 17,5 XP”.
+- **Dados de treino v2**: cada exemplo traz os fatos que o app mandaria, mais alguns sem relação, e exemplos em que o fato falta e a resposta certa é “não tenho os dados, não vou chutar”. Corrige o treino anterior, que inventava números (barra de aço com 2 minérios e 10 XP), repetia itens e misturava português nas respostas em inglês.
+- Caderno do Colab salva só o **adaptador LoRA** em `.gguf` e envia para o Hugging Face (a conversão do modelo inteiro estourava a RAM do Colab grátis); a célula de teste mostra **ESPERADO × MODELO** com as perguntas da prova.
+
+
+## [0.8.0] - 2026-12-15
+
 ### Adicionado
 - **IA dentro do app** (motor llama.cpp pelo `node-llama-cpp`): o instalador continua leve e o usuário decide se quer IA. Na primeira vez, o Assistente pergunta **“Ativar o assistente com IA?”**: **Baixar e ativar (3,1 GB)**, uma vez só, com barra de progresso, pausa e continuação de onde parou; ou **Não usar IA**. Sem Ollama, sem chave, sem limite e sem internet depois de baixado.
 - **Onde rodar**: placa de vídeo ou **só processador** (não disputa a placa com o jogo). **Liberar a memória logo depois de cada resposta** ligado por padrão; “Manter carregado” deixa o modelo na memória por 5 minutos.
 - **Modelo do computador (.gguf)**: escolher um arquivo, por exemplo o modelo treinado.
-- **Exportar dados de treino**: gera, da RuneScape Wiki em **português e inglês**, conversas de nomes oficiais (tabela de traduções), receitas (materiais, nível, XP), guias de dinheiro (requisitos, esforço, o que entra e sai), uso dos “Dados do app” (vender × processar com os preços de agora, já com a taxa) e o que fazer em cada nível de cada habilidade, mais os exemplos aprovados; separa 5% para a prova e salva junto o **caderno do Google Colab** que treina o Gemma 4 E2B (Unsloth, LoRA) e exporta o `.gguf`.
+- **Exportar dados de treino**: gera, da RuneScape Wiki em **português e inglês**, conversas de nomes oficiais (tabela de traduções), receitas (materiais, nível, XP), guias de dinheiro (requisitos, esforço, o que entra e sai), uso dos “Dados do app” (vender × processar com os preços de agora, já com a taxa) e o que fazer em cada nível de cada habilidade, mais os exemplos aprovados; separa 5% para a prova e salva junto o **caderno do Google Colab** que treina o Gemma 4 E2B (Unsloth, LoRA). O caderno salva o modelo treinado no disco, pede para reiniciar a sessão (libera a RAM) e só então converte para `.gguf` (Q4_K_M) e copia para o Google Drive, junto com o adaptador LoRA.
 
 ### Alterado
 - **Assistente com modelo local**: o OpenRouter saiu. A IA roda no próprio PC, **no app** (padrão) ou pelo **Ollama** (opção para quem já usa; padrão `gemma4:e2b`). Quem usava o OpenRouter passa sozinho para o modelo do app.

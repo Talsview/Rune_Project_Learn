@@ -9,6 +9,7 @@ import {
   splitReply,
   summarizeRuns,
   trimHistory,
+  scoreAnswer,
   wantsFarm,
   type GuideCandidate
 } from './assistant'
@@ -214,5 +215,22 @@ describe('habilidades', () => {
     expect(pt).not.toContain('Constituição')
     expect(RS3_SKILLS.filter((s) => s.members)).toHaveLength(12)
     expect(RS3_SKILLS.slice(0, 3).map((s) => s.pt)).toEqual(['Ataque', 'Condição física', 'Mineração'])
+  })
+})
+
+describe('nota da comparação de modelos', () => {
+  const exp =
+    'Para fazer **Barra de aço (Steel bar)** você precisa de nível 20 em Metalurgia (Smithing) e de:\n- 1× Minério de ferro (Iron ore)\n- 1× Carvão mineral (Coal)\nFaz 1 por ação e dá 17,5 XP de Metalurgia por ação.'
+  it('conta os números e o nome certos que apareceram', () => {
+    expect(scoreAnswer(exp, exp, 'receita')).toBe(1)
+    const errada =
+      'Para fazer **Barra de aço (Steel bar)** precisa de nível 20 e 2× Minério de ferro. Dá 10 XP.'
+    const nota = scoreAnswer(exp, errada, 'receita')
+    expect(nota).toBeGreaterThan(0)
+    expect(nota).toBeLessThan(0.8)
+  })
+  it('sem os dados, vale admitir que não sabe e não vale chutar', () => {
+    expect(scoreAnswer('', 'Não tenho os dados de X aqui, então não vou chutar números.', 'incerto')).toBe(1)
+    expect(scoreAnswer('', 'Você precisa de 2× Minério de ferro.', 'incerto')).toBe(0)
   })
 })
