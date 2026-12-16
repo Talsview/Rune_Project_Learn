@@ -1,4 +1,5 @@
 // Coordena as atualizações do Mercado e dos guias: agenda, evita duas ao mesmo tempo e avisa a interface.
+import { friendlyError } from './friendly'
 import * as wiki from './services/wiki'
 import * as repo from './db/market'
 import * as guides from './db/guides'
@@ -38,7 +39,7 @@ export async function refreshPrices(): Promise<MarketState> {
           repo.setSync('mapping', true)
         }
       } catch (e) {
-        repo.setSync('mapping', false, (e as Error).message)
+        repo.setSync('mapping', false, friendlyError(e))
         if (!items.length) items = repo.loadItems()
       }
     }
@@ -59,7 +60,7 @@ export async function refreshPrices(): Promise<MarketState> {
     await refreshDailyVolumes()
     repo.setSync('prices', true)
   } catch (e) {
-    repo.setSync('prices', false, (e as Error).message)
+    repo.setSync('prices', false, friendlyError(e))
   } finally {
     pricesRunning = false
     notify('market:updated')
@@ -97,7 +98,7 @@ export async function syncGuides(): Promise<GuideStatus> {
     guides.saveGuides(list)
     repo.setSync('guides', true)
   } catch (e) {
-    repo.setSync('guides', false, (e as Error).message)
+    repo.setSync('guides', false, friendlyError(e))
   } finally {
     guidesRunning = false
     notify('guides:updated')

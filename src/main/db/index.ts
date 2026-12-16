@@ -10,7 +10,7 @@ let db: DatabaseSync | null = null
 export const dbPath = (): string => join(app.getPath('userData'), 'runeprojectlearn.db')
 
 export function getDb(): DatabaseSync {
-  if (!db) throw new Error('Banco de dados ainda não foi aberto.')
+  if (!db) throw new Error('Os dados do app ainda estão abrindo. Tente de novo em alguns segundos.')
   return db
 }
 

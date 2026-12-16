@@ -1,4 +1,5 @@
 // Cópia local dos guias de dinheiro da RuneScape Wiki (funciona sem internet depois da 1ª sincronização).
+import { cleanWikiText } from '../../shared/wikitext'
 import { getDb } from './index'
 import type { GuideSummary } from '../../shared/market'
 import { plainText, type GuideRow, type MmgJson } from '../../shared/mmg'
@@ -18,7 +19,7 @@ export function saveGuides(list: RawGuide[]): number {
     db.exec('DELETE FROM wiki_guides')
     for (const g of list) {
       const j = g.json
-      const activity = str(j.activity) || g.pageName.replace(/^Money making guide\//, '')
+      const activity = cleanWikiText(str(j.activity) || g.pageName.replace(/^Money making guide\//, ''))
       const members = !(j.members === false || /^no$/i.test(str(j.members)))
       st.run(
         g.pageName + (g.version ? '#' + g.version : ''),
@@ -70,7 +71,7 @@ export function listGuides(q = '', limit = 300): GuideSummary[] {
     key: r.key,
     pageName: r.page_name,
     version: r.version,
-    activity: r.activity,
+    activity: cleanWikiText(r.activity),
     category: r.category,
     intensity: r.intensity,
     members: !!r.members,
@@ -114,7 +115,7 @@ export function guideCandidates(): GuideCandidate[] {
       .replace(/\n/g, ' · ')
     return {
       key: r.key,
-      activity: r.activity,
+      activity: cleanWikiText(r.activity),
       version: r.version,
       category: r.category,
       intensity: r.intensity,
@@ -145,7 +146,7 @@ export function guideRows(): import('../../shared/skillplan').GuideRowFull[] {
       key: r.key,
       pageName: r.page_name,
       version: r.version,
-      activity: r.activity,
+      activity: cleanWikiText(r.activity),
       category: r.category,
       intensity: r.intensity,
       members: !!r.members,

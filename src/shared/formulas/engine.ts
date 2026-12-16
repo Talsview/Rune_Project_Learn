@@ -42,8 +42,7 @@ function describeEvalError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
   if (/Cannot convert .* to a number/i.test(msg))
     return 'Não dá para fazer conta com texto. Confira as aspas.'
-  if (/Unexpected type of argument/i.test(msg))
-    return 'Tipo de valor inválido nessa conta (texto onde devia ser número?).'
+  if (/Unexpected type of argument/i.test(msg)) return 'Tem um texto onde devia ter um número nessa conta.'
   if (/Too (few|many) arguments/i.test(msg)) return 'Quantidade de argumentos errada na função.'
   return 'Erro ao calcular: ' + msg
 }
@@ -155,10 +154,12 @@ export function evaluateCells(cells: Cell[], opts: EvalOptions): EvalResult {
         v = p.value.node.compile().evaluate(scope) as Value
       }
       if (typeof v === 'number') {
-        if (Number.isNaN(v)) throw new FormulaError('O resultado não é um número válido.')
-        if (!Number.isFinite(v)) throw new FormulaError('Divisão por zero.')
+        if (Number.isNaN(v))
+          throw new FormulaError('Essa conta não deu um número. Confira os valores usados.')
+        if (!Number.isFinite(v))
+          throw new FormulaError('Essa conta divide por zero. Confira se algum valor está vazio ou zerado.')
       } else if (typeof v !== 'string' && typeof v !== 'boolean') {
-        throw new FormulaError('Resultado não suportado.')
+        throw new FormulaError('Esse cálculo não deu um número. Confira a fórmula.')
       }
       if (c.numeric && typeof v !== 'number') {
         if (typeof v === 'boolean') v = v ? 1 : 0

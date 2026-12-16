@@ -75,15 +75,7 @@ type View =
   | { kind: 'skill' }
   | { kind: 'item'; start: string; select?: string; from: 'skill' | 'search'; skill?: string; buy?: boolean }
 
-export function Discover({
-  onOpen,
-  onBlank,
-  mine = []
-}: {
-  onOpen: (farm: Farm) => void
-  onBlank: () => void
-  mine?: MyFarm[]
-}) {
+export function Discover({ onOpen, mine = [] }: { onOpen: (farm: Farm) => void; mine?: MyFarm[] }) {
   const { settings, update } = useSettings()
   const [view, setView] = useState<View>({ kind: 'skill' })
   const [buy, setBuy] = useState(true)
@@ -120,9 +112,6 @@ export function Discover({
               onPick={(h: ItemHit) => setView({ kind: 'item', start: h.en, from: 'search' })}
             />
           </div>
-          <Button icon={Hammer} onClick={onBlank}>
-            Montar do zero
-          </Button>
         </div>
       </div>
 

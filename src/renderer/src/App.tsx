@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Keyboard, Plus } from 'lucide-react'
+import { Keyboard, Maximize2, Minimize2, Plus } from 'lucide-react'
 import { PAGES, pageById, type PageId } from './routes'
 import { BrandMark } from './components/Brand'
 import { Button, Dialog } from './components/ui'
@@ -15,6 +15,8 @@ import { Configuracoes } from './pages/Configuracoes'
 import { Conta } from './pages/Conta'
 import { useSettings } from './lib/settings'
 import { useToast } from './components/Toast'
+import { Privacidade } from './pages/Privacidade'
+import { Sobre } from './pages/Sobre'
 
 const VIEWS: Record<PageId, () => React.JSX.Element> = {
   painel: Painel,
@@ -23,7 +25,9 @@ const VIEWS: Record<PageId, () => React.JSX.Element> = {
   registros: Registros,
   assistente: Assistente,
   conta: Conta,
-  configuracoes: Configuracoes
+  configuracoes: Configuracoes,
+  privacidade: Privacidade,
+  sobre: Sobre
 }
 
 const fromHash = (): PageId => pageById(location.hash.slice(1)).id
@@ -40,6 +44,18 @@ export default function App() {
 
   const go = useCallback((id: PageId) => {
     location.hash = id
+  }, [])
+
+  // tela cheia (F11 ou botão no topo)
+  const [full, setFull] = useState(false)
+  const fullRef = useRef(false)
+  useEffect(() => {
+    fullRef.current = full
+  }, [full])
+  useEffect(() => {
+    if (!window.rpl) return
+    void window.rpl.isFullscreen().then(setFull)
+    return window.rpl.onFullscreen(setFull)
   }, [])
 
   // versão nova no GitHub: aviso discreto com link para o Release
@@ -79,6 +95,16 @@ export default function App() {
         setHelp(true)
         return
       }
+      if (e.key === 'F11') {
+        e.preventDefault()
+        void window.rpl?.toggleFullscreen()
+        return
+      }
+      // Esc sai da tela cheia quando não há janela de diálogo aberta
+      if (e.key === 'Escape' && fullRef.current && !document.querySelector('dialog[open]')) {
+        void window.rpl?.toggleFullscreen(false)
+        return
+      }
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
         e.preventDefault()
         if (!document.querySelector('dialog[open]')) openNew()
@@ -111,7 +137,7 @@ export default function App() {
             </div>
           </div>
           <nav className="nav">
-            {PAGES.map((p) => (
+            {PAGES.filter((p) => !p.footer).map((p) => (
               <div key={p.id}>
                 {p.id === 'conta' && <div className="nav-sep" role="separator" />}
                 <button
@@ -119,17 +145,40 @@ export default function App() {
                   aria-current={p.id === page ? 'page' : undefined}
                   onClick={() => go(p.id)}
                   title={`${p.label} (Ctrl+${p.shortcut})`}
+                  aria-label={p.label}
                 >
                   <p.icon size={20} aria-hidden="true" />
-                  {p.label}
+                  <span className="nav-label">{p.label}</span>
                   <kbd aria-hidden="true">Ctrl {p.shortcut}</kbd>
                 </button>
               </div>
             ))}
           </nav>
           <div className="side-foot">
-            <Button variant="ghost" size="sm" icon={Keyboard} onClick={() => setHelp(true)}>
-              Atalhos (F1)
+            <nav className="nav-foot" aria-label="Informações">
+              {PAGES.filter((p) => p.footer).map((p) => (
+                <button
+                  key={p.id}
+                  className="nav-btn"
+                  aria-current={p.id === page ? 'page' : undefined}
+                  onClick={() => go(p.id)}
+                  title={`${p.label} (Ctrl+${p.shortcut})`}
+                  aria-label={p.label}
+                >
+                  <p.icon size={18} aria-hidden="true" />
+                  <span className="nav-label">{p.label}</span>
+                </button>
+              ))}
+            </nav>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={Keyboard}
+              onClick={() => setHelp(true)}
+              title="Atalhos (F1)"
+              aria-label="Atalhos de teclado (F1)"
+            >
+              <span className="btn-label">Atalhos (F1)</span>
             </Button>
           </div>
         </aside>
@@ -142,6 +191,13 @@ export default function App() {
             </div>
             <div className="top-actions">
               <MarketStatus />
+              <Button
+                variant="ghost"
+                iconOnly
+                icon={full ? Minimize2 : Maximize2}
+                label={full ? 'Sair da tela cheia (F11)' : 'Tela cheia (F11)'}
+                onClick={() => void window.rpl?.toggleFullscreen()}
+              />
               <Button variant="primary" icon={Plus} onClick={() => openNew()} title="Nova atividade (Ctrl+N)">
                 Nova atividade
               </Button>
@@ -183,6 +239,12 @@ export default function App() {
               <td>Nova atividade</td>
               <td>
                 <kbd>Ctrl</kbd> + <kbd>N</kbd>
+              </td>
+            </tr>
+            <tr>
+              <td>Tela cheia (liga e desliga)</td>
+              <td>
+                <kbd>F11</kbd>
               </td>
             </tr>
             <tr>

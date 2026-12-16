@@ -5,6 +5,7 @@
 //   xp: [{ skill, xp, isph }],
 //   prices: { input, output, value } ou, por kill, { default_kph, … },
 //   recorrentes: time (min), recurrence.
+import { cleanWikiText } from './wikitext'
 import { blankFarm, newId, type Farm, type FarmCategory, type FarmItem, type Intensity } from './farms'
 
 export interface MmgEntry {
@@ -156,7 +157,7 @@ export function mmgToFarm(g: GuideRow): Farm {
     ['Outros', plainText(j.other)]
   ].filter(([, v]) => v && !/^none$/i.test(v))
 
-  const activity = s(j.activity) || g.pageName.replace(/^Money making guide\//, '')
+  const activity = cleanWikiText(s(j.activity) || g.pageName.replace(/^Money making guide\//, ''))
   const version = s(j.version) || g.version
   const base = blankFarm()
   return {

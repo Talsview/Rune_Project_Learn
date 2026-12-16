@@ -260,12 +260,10 @@ const OLLAMA_DOWNLOAD = 'https://ollama.com/download'
 export const sizeText = (bytes: number | null): string =>
   bytes ? (bytes / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' GB' : ''
 
-/** "respondeu em 3,2 s · 48 tokens/s" */
-export function speedText(seconds: number | null | undefined, tps: number | null | undefined): string {
-  const parts: string[] = []
-  if (seconds) parts.push(`respondeu em ${seconds.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`)
-  if (tps) parts.push(`${Math.round(tps)} tokens/s`)
-  return parts.join(' · ')
+/** "respondeu em 3,2 s" (a velocidade técnica fica no título, para quem quiser ver) */
+export function speedText(seconds: number | null | undefined, tps?: number | null): string {
+  void tps
+  return seconds ? `respondeu em ${seconds.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` : ''
 }
 
 export function PullBar() {

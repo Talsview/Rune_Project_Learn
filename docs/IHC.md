@@ -19,18 +19,21 @@ Regras de usabilidade e acessibilidade que toda tela do RuneProjectLearn segue. 
 
 ## Visual
 
-- **Tema escuro padrão**, cinza neutro-quente (`#16181c`), nunca preto puro; tema claro e “seguir o sistema” nas Configurações.
-- **Um só destaque**: dourado (`#d9aa4e` no escuro, `#8d5f00` no claro) para ação principal, item ativo e números-chave.
+- **Identidade “Runa Arcana”**: noite azulada (`#0e1120`) com runas verde-água; tema claro na mesma identidade; padrão segue o Windows.
+- **Um só destaque**: verde-água (`#4fd6c4` no escuro, `#0b7a6e` no claro) para ação principal, item ativo e números-chave; lilás arcano (`#a99bff` / `#5a49c6`) só como detalhe.
+- **Marca, ícones e ilustrações próprios** (`components/Brand.tsx`, `components/RuneIcons.tsx`): cristal com a runa “R”; torre, balança, picareta, pergaminho, orbe, elmo, engrenagem rúnica, escudo e pena. Nada copiado do jogo.
 - **Contraste** de texto ≥ 4,5:1; texto secundário também passa no AA.
 - **Cor nunca sozinha**: alta/baixa de preço usa seta ▲▼ e texto, além de verde/vermelho.
-- **Tipografia**: Segoe UI (fonte do Windows), 15 px base, opção “fonte grande” (17 px); números tabulares para colunas de valores.
-- **Espaçamento** em múltiplos de 4 px; cartões com cantos de 12 px.
+- **Tipografia**: Space Grotesk nos títulos e Inter no texto (embutidas no app, funcionam sem internet), 15 px base, opção “fonte grande” (17 px); números tabulares para colunas de valores.
+- **Espaçamento** em múltiplos de 4 px; cartões com cantos de 14 px.
+- **Qualquer resolução**: janela abre no tamanho da tela (até 1320 × 840) e aceita até 720 × 520; abaixo de 1100 px o menu vira uma coluna de ícones; grades se reorganizam; acima de 1800 px o conteúdo alarga até 1480 px.
+- **Mensagens em linguagem simples**: erros técnicos (do Windows, do banco, de programação) passam por `main/friendly.ts` e viram uma frase que diz o que aconteceu e o que fazer; o detalhe técnico vai só para o console.
 
 ## Interação e acessibilidade
 
 - Alvos de clique com no mínimo 40 × 40 px.
-- Foco de teclado sempre visível (contorno dourado); toda ação funciona sem mouse.
-- Navegação lateral com ícone **e** rótulo.
+- Foco de teclado sempre visível (contorno verde-água com brilho); toda ação funciona sem mouse.
+- Navegação lateral com ícone **e** rótulo (em janela estreita, só ícone, com o nome no leitor de tela e na dica).
 - Animações curtas e desligadas quando o Windows pede “reduzir movimento”.
 - Gráficos com texto alternativo e valores acessíveis ao passar o mouse.
 - Mensagens importantes anunciadas a leitores de tela (`aria-live`).

@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcResult, RplApi, Settings } from '../shared/types'
 import type { RunFilter, RunInput } from '../shared/runs'
 import type { Farm } from '../shared/farms'
-import type { ChatRequest, EvalProgress, PullProgress } from '../shared/assistant'
+import type { ChatProgress, ChatRequest, EvalProgress, PullProgress } from '../shared/assistant'
 import type { UpdateInfo } from '../shared/types'
 
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
@@ -24,6 +24,15 @@ function listen(channel: string, cb: () => void): () => void {
 const api: RplApi = {
   info: () => call('app:info'),
   checkUpdate: () => call('app:checkUpdate'),
+  toggleFullscreen: (on?: boolean) => call('app:toggleFullscreen', on),
+  isFullscreen: () => call('app:isFullscreen'),
+  onFullscreen: (cb: (on: boolean) => void) => {
+    const handler = (_e: unknown, on: boolean): void => cb(on)
+    ipcRenderer.on('app:fullscreen', handler)
+    return () => {
+      ipcRenderer.removeListener('app:fullscreen', handler)
+    }
+  },
   onUpdate: (cb: (u: UpdateInfo) => void) => {
     const handler = (_e: unknown, u: UpdateInfo): void => cb(u)
     ipcRenderer.on('app:update', handler)
@@ -114,6 +123,13 @@ const api: RplApi = {
       }
     },
     chat: (req: ChatRequest) => call('ai:chat', req),
+    onChatProgress: (cb: (p: ChatProgress) => void) => {
+      const handler = (_e: unknown, p: ChatProgress): void => cb(p)
+      ipcRenderer.on('ai:chatProgress', handler)
+      return () => {
+        ipcRenderer.removeListener('ai:chatProgress', handler)
+      }
+    },
     cancel: (id: string) => call('ai:cancel', id),
     recommend: (opts: { query?: string; onlyEligible?: boolean }) => call('ai:recommend', opts),
     saveExample: (question: string, farmJson: string, model: string) =>
@@ -125,7 +141,8 @@ const api: RplApi = {
   },
 
   data: {
-    backup: () => call('data:backup')
+    backup: () => call('data:backup'),
+    wipe: (opts: { models: boolean }) => call('data:wipe', opts)
   }
 }
 
