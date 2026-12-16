@@ -2,7 +2,7 @@
 // continua lá quando o usuário vai ao editor de farms e volta (IHC: não perder trabalho).
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSettings } from './settings'
-import type { AiStatus, ChatMessage, PullProgress } from '@shared/assistant'
+import type { AiStatus, ChatMessage, ChatStage, PullProgress } from '@shared/assistant'
 
 export interface UiMessage {
   id: string
@@ -17,11 +17,22 @@ export interface UiMessage {
   tokensPerSecond?: number | null
   /** Pergunta que gerou esta resposta (para guardar exemplos aprovados). */
   question?: string
+  /** Recusa por estar fora do RuneScape (não vai no histórico enviado à IA). */
+  refused?: boolean
+}
+
+/** O que o assistente está fazendo agora (mostrado enquanto ele responde). */
+export interface Working {
+  startedAt: number
+  steps: { stage: ChatStage; detail?: string }[]
+  /** Texto da resposta enquanto é escrito. */
+  text: string
 }
 
 interface Ctx {
   messages: UiMessage[]
   busy: boolean
+  working: Working | null
   attachedId: string | null
   setAttachedId: (id: string | null) => void
   send: (text: string) => Promise<void>
@@ -53,6 +64,23 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const [ai, setAi] = useState<AiStatus | null>(null)
   const [pull, setPull] = useState<PullProgress | null>(null)
   const pending = useRef<string | null>(null)
+  const [working, setWorking] = useState<Working | null>(null)
+
+  // etapas e texto parcial da resposta em andamento
+  useEffect(() => {
+    if (!window.rpl) return
+    return window.rpl.assistant.onChatProgress((p) => {
+      if (p.id !== pending.current) return
+      setWorking((w) => {
+        if (!w) return w
+        const steps = [...w.steps]
+        const i = steps.findIndex((s) => s.stage === p.stage)
+        if (i >= 0) steps[i] = { stage: p.stage, detail: p.detail ?? steps[i].detail }
+        else steps.push({ stage: p.stage, detail: p.detail })
+        return { ...w, steps, text: p.text ?? w.text }
+      })
+    })
+  }, [])
 
   const refreshAi = useCallback(async () => {
     if (!window.rpl) return
@@ -96,12 +124,18 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       const q = text.trim()
       if (!q || pending.current) return
       const user: UiMessage = { id: uid(), role: 'user', content: q }
-      const history: ChatMessage[] = [...messages, user]
-        .filter((m) => !m.error)
+      // pergunta recusada (ou que deu erro) sai do histórico junto com a resposta
+      const all = [...messages, user]
+      const history: ChatMessage[] = all
+        .filter(
+          (m, i) =>
+            !m.error && !m.refused && !(m.role === 'user' && (all[i + 1]?.refused || all[i + 1]?.error))
+        )
         .map((m) => ({ role: m.role, content: m.content }))
       setMessages((list) => [...list, user])
       const id = uid()
       pending.current = id
+      setWorking({ startedAt: Date.now(), steps: [], text: '' })
       setBusy(true)
       try {
         const r = await window.rpl.assistant.chat({ id, messages: history, farmId: attachedId })
@@ -115,7 +149,8 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
             guides: r.guides,
             question: q,
             seconds: r.seconds,
-            tokensPerSecond: r.tokensPerSecond
+            tokensPerSecond: r.tokensPerSecond,
+            refused: r.refused
           }
         ])
       } catch (e) {
@@ -126,6 +161,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
         void refreshAi()
       } finally {
         pending.current = null
+        setWorking(null)
         setBusy(false)
       }
     },
@@ -147,6 +183,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       value={{
         messages,
         busy,
+        working,
         attachedId,
         setAttachedId,
         send,

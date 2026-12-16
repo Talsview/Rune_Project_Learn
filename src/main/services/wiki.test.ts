@@ -110,7 +110,7 @@ describe('guias (API Bucket)', () => {
 
   it('erro da consulta vira mensagem em português', async () => {
     stubFetch(reply({ error: 'bad query' }))
-    await expect(fetchGuides()).rejects.toThrow(/recusou/)
+    await expect(fetchGuides()).rejects.toThrow(/não entregou os guias/)
   })
 })
 

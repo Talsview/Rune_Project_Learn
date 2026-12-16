@@ -40,7 +40,7 @@ export async function fetchLatest(names: string[]): Promise<LatestPrice[]> {
       `${PRICE_API}/latest?name=${chunk.map(encodeURIComponent).join('|')}`
     )
     if (json && (json as { success?: boolean }).success === false)
-      throw new NetError(String((json as { error?: string }).error ?? 'Erro na API de preços.'))
+      throw new NetError('O site de preços não respondeu direito. Tente de novo daqui a pouco.')
     for (const [name, raw] of Object.entries(json ?? {})) {
       const v = raw as { id?: unknown; price?: unknown; volume?: unknown; timestamp?: unknown }
       if (typeof v?.price !== 'number') continue
@@ -112,7 +112,8 @@ export async function fetchGuides(): Promise<RawGuide[]> {
       `${WIKI}/api.php?action=bucket&format=json&query=${encodeURIComponent(query)}`,
       60_000
     )
-    if (res.error) throw new NetError('A wiki recusou a consulta dos guias: ' + res.error)
+    if (res.error)
+      throw new NetError('A RuneScape Wiki não entregou os guias agora. Tente de novo mais tarde.')
     const rows = res.bucket ?? []
     for (const r of rows) {
       const one = (v: unknown): unknown => (Array.isArray(v) ? v[0] : v)
@@ -151,7 +152,8 @@ export async function fetchRecipes(): Promise<Recipe[]> {
       `${WIKI}/api.php?action=bucket&format=json&query=${encodeURIComponent(query)}`,
       90_000
     )
-    if (res.error) throw new NetError('A wiki recusou a consulta das receitas: ' + res.error)
+    if (res.error)
+      throw new NetError('A RuneScape Wiki não entregou as receitas agora. Tente de novo mais tarde.')
     const rows = res.bucket ?? []
     for (const r of rows) {
       const one = (v: unknown): unknown => (Array.isArray(v) ? v[0] : v)

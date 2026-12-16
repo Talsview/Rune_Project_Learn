@@ -65,7 +65,10 @@ async function getEngine(device: AiDevice): Promise<Llama> {
       engine = { device, llama }
       return llama
     }
-    throw new AiError('O motor de IA não conseguiu iniciar neste computador: ' + (e as Error).message)
+    console.error('[ia] motor não iniciou', e)
+    throw new AiError(
+      'A IA não conseguiu iniciar neste computador. Tente “Só processador” em Configurações → Assistente.'
+    )
   }
 }
 
@@ -86,7 +89,11 @@ async function getModel(path: string, device: AiDevice): Promise<Model> {
           : `placa de vídeo (${gpu})`
     return model
   } catch (e) {
-    throw new AiError(memoryMessage(e) ?? 'Não consegui abrir o modelo: ' + (e as Error).message)
+    console.error('[ia] modelo não abriu', e)
+    throw new AiError(
+      memoryMessage(e) ??
+        'Não consegui abrir o modelo. O arquivo pode estar incompleto: baixe o modelo de novo.'
+    )
   }
 }
 
@@ -125,11 +132,16 @@ export async function chat(
     /** Treino do app (adaptador LoRA) aplicado por cima do modelo. */
     adapter?: string | null
     maxTokens?: number
+    /** Etapas para a tela: carregando o modelo, lendo a pergunta. */
+    onStage?: (stage: 'carregando' | 'lendo') => void
+    /** Texto da resposta enquanto é escrito. */
+    onText?: (soFar: string) => void
   }
 ): Promise<LlamaReply> {
   if (idle) clearTimeout(idle)
   const { LlamaChatSession, Gemma4ChatWrapper } = await load()
   const started = Date.now()
+  if (!(loaded && loaded.path === path && loaded.device === opts.device)) opts.onStage?.('carregando')
   const model = await getModel(path, opts.device)
   let context: Awaited<ReturnType<Model['createContext']>> | null = null
   try {
@@ -141,7 +153,10 @@ export async function chat(
         ...(opts.adapter ? { lora: { adapters: [{ filePath: opts.adapter }] } } : {})
       })
     } catch (e) {
-      throw new AiError(memoryMessage(e) ?? 'Não consegui preparar o modelo: ' + (e as Error).message)
+      console.error('[ia] contexto não abriu', e)
+      throw new AiError(
+        memoryMessage(e) ?? 'Não consegui preparar a IA. Feche o app, abra de novo e tente outra vez.'
+      )
     }
     const system = messages.find((m) => m.role === 'system')?.content ?? ''
     const turns = messages.filter((m) => m.role !== 'system')
@@ -165,8 +180,16 @@ export async function chat(
             : { type: 'model' as const, response: [m.content] }
         )
     ])
+    opts.onStage?.('lendo')
     const genStart = Date.now()
+    let soFar = ''
     const text = await session.prompt(last.content, {
+      onTextChunk: opts.onText
+        ? (chunk: string) => {
+            soFar += chunk
+            opts.onText!(soFar)
+          }
+        : undefined,
       maxTokens: opts.maxTokens ?? 1500,
       temperature: 0.3,
       budgets: { thoughtTokens: 0 },
@@ -185,7 +208,8 @@ export async function chat(
   } catch (e) {
     if (opts.signal?.aborted) throw new AiError('Pedido cancelado.')
     if (e instanceof AiError) throw e
-    throw new AiError(memoryMessage(e) ?? 'O modelo deu erro: ' + (e as Error).message)
+    console.error('[ia] erro na resposta', e)
+    throw new AiError(memoryMessage(e) ?? 'A IA se perdeu nessa resposta. Tente perguntar de novo.')
   } finally {
     await context?.dispose().catch(() => {})
     // por padrão a memória é liberada logo depois da resposta (não disputa a placa com o jogo);

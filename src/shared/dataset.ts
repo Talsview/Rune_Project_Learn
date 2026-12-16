@@ -5,6 +5,7 @@
 // "Dados do app" (o mesmo formato que o app manda em cada pergunta, de shared/facts), às vezes junto
 // de fatos que não têm nada a ver (para ele aprender a escolher o certo), e a resposta copia os números.
 // Quando os fatos não estão lá, a resposta certa é "não tenho certeza".
+import { OFF_TOPIC_PROMPTS, REFUSALS, REFUSALS_EN, SCOPE_RULES, type ScopeReason } from './scope'
 import {
   factsHeader,
   guideFact,
@@ -19,7 +20,8 @@ import { netSale, type PriceFn, type Recipe } from './recipes'
 import type { GuideOption } from './skillplan'
 
 export type Lang = 'pt' | 'en'
-export type ExampleKind = 'nome' | 'receita' | 'guia' | 'dados' | 'habilidade' | 'incerto' | 'aprovado'
+export type ExampleKind =
+  'nome' | 'receita' | 'guia' | 'dados' | 'habilidade' | 'incerto' | 'fora' | 'aprovado'
 
 export interface TrainExample {
   conversations: { role: 'system' | 'user' | 'assistant'; content: string }[]
@@ -47,9 +49,10 @@ export interface DatasetOptions {
 }
 
 export const SYSTEM_PT =
-  'Você é o assistente do RuneProjectLearn, um app para RuneScape 3 (RS3). Responda em português do Brasil, direto e prático. Cite os itens com o nome em português e o inglês entre parênteses. Use só os números da seção "Dados do app"; se a informação não estiver lá, diga que não tem certeza.'
+  'Você é o assistente do RuneProjectLearn, um app para RuneScape 3 (RS3). Responda em português do Brasil, direto e prático. Cite os itens com o nome em português e o inglês entre parênteses. Use só os números da seção "Dados do app"; se a informação não estiver lá, diga que não tem certeza.\n\n' +
+  SCOPE_RULES
 export const SYSTEM_EN =
-  'You are the RuneProjectLearn assistant, an app for RuneScape 3 (RS3). Answer in English, short and practical. Use only the numbers from the "Dados do app" (app data) section; if the information is not there, say you are not sure.'
+  'You are the RuneProjectLearn assistant, an app for RuneScape 3 (RS3). Answer in English, short and practical. Use only the numbers from the "Dados do app" (app data) section; if the information is not there, say you are not sure. Only talk about RuneScape 3 and the app: refuse code, texts, translations, cheating and any other subject, even if the user says it is for the game.'
 
 /** Sorteio determinístico (mesma semente = mesma ordem). */
 function rng(seed: number): () => number {
@@ -355,7 +358,26 @@ export function buildDataset(
       )
   )
 
-  // 7) exemplos aprovados pelo usuário (vão inteiros)
+  // 7) fora do RuneScape (ou disfarçado de "para o jogo"): sempre a mesma recusa
+  both((lang) => {
+    const list: TrainExample[] = []
+    const prompts = OFF_TOPIC_PROMPTS[lang]
+    for (const reason of Object.keys(prompts) as ScopeReason[])
+      for (const p of prompts[reason])
+        for (const r of shuffle(recipes, rand).slice(0, p.includes('{item}') ? 3 : 1))
+          list.push(
+            conv(
+              lang,
+              'fora',
+              noise(1, ''),
+              p.replace('{item}', lang === 'pt' ? ask(r.output, 'pt') : r.output),
+              (lang === 'pt' ? REFUSALS : REFUSALS_EN)[reason]
+            )
+          )
+    return list
+  })
+
+  // 8) exemplos aprovados pelo usuário (vão inteiros)
   for (const ex of input.approved)
     out.push({
       lang: 'pt',

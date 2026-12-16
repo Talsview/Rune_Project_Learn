@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
+  Check,
   Bot,
   Compass,
   ExternalLink,
@@ -14,13 +15,14 @@ import {
   Square,
   X
 } from 'lucide-react'
-import { filledLevels, skillPt, splitReply, type Recommendation } from '@shared/assistant'
+import { filledLevels, skillPt, splitReply, type ChatStage, type Recommendation } from '@shared/assistant'
 import { mmgToFarm } from '@shared/mmg'
 import { wikiPageUrl, type GuideStatus } from '@shared/market'
 import { Button, Card, EmptyState, Segmented } from '@renderer/components/ui'
 import { AiSetup, FarmProposal, Markdown, speedText } from '@renderer/components/AssistantParts'
+import { ShieldIcon } from '@renderer/components/RuneIcons'
 import { useToast } from '@renderer/components/Toast'
-import { useAssistant, type UiMessage } from '@renderer/lib/assistant'
+import { useAssistant, type UiMessage, type Working } from '@renderer/lib/assistant'
 import { useSettings } from '@renderer/lib/settings'
 import { useFarms } from '@renderer/lib/farms'
 import { openFarmDraft } from './Farms'
@@ -63,7 +65,7 @@ const SUGGESTIONS = [
 function Chat() {
   const { settings } = useSettings()
   const { farms } = useFarms()
-  const { messages, busy, send, cancel, reset, ai, attachedId, setAttachedId } = useAssistant()
+  const { messages, busy, working, send, cancel, reset, ai, attachedId, setAttachedId } = useAssistant()
   const [text, setText] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -73,7 +75,7 @@ function Chat() {
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
-  }, [messages, busy])
+  }, [messages, busy, working?.text, working?.steps.length])
 
   if (settings.assistant.provider === 'none')
     return (
@@ -133,12 +135,7 @@ function Chat() {
         {messages.map((m) => (
           <Message key={m.id} m={m} attached={attached} />
         ))}
-        {busy && (
-          <div className="msg ai thinking" role="status">
-            <span className="spin" aria-hidden="true" /> Pensando no seu PC… (a primeira pergunta carrega o
-            modelo e pode levar até um minuto)
-          </div>
-        )}
+        {busy && working && <WorkingCard w={working} />}
       </div>
 
       <div className="chat-input">
@@ -224,6 +221,13 @@ function Message({ m, attached }: { m: UiMessage; attached: import('@shared/farm
         <p>{m.content}</p>
       </div>
     )
+  if (m.refused)
+    return (
+      <div className="msg ai refused">
+        <ShieldIcon size={18} aria-hidden="true" />
+        <p>{m.content}</p>
+      </div>
+    )
   if (m.error)
     return (
       <div className="msg ai err" role="alert">
@@ -259,6 +263,58 @@ function Message({ m, attached }: { m: UiMessage; attached: import('@shared/farm
           <p className="muted small">{m.guides?.join(' · ')}</p>
         </details>
       )}
+    </div>
+  )
+}
+
+// ---------------- o que o assistente está fazendo ----------------
+
+const STAGE_TEXT: Record<ChatStage, string> = {
+  dados: 'Procurando preços, receitas e guias do jogo',
+  carregando: 'Carregando a IA no seu PC (só na primeira pergunta, pode levar até um minuto)',
+  lendo: 'Lendo os dados e pensando na resposta',
+  escrevendo: 'Escrevendo a resposta',
+  conferindo: 'Conferindo a resposta'
+}
+
+function WorkingCard({ w }: { w: Working }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(t)
+  }, [])
+  const secs = Math.max(0, Math.round((now - w.startedAt) / 1000))
+  const steps = w.steps.length ? w.steps : [{ stage: 'dados' as ChatStage }]
+  return (
+    <div className="msg ai working" role="status" aria-label="O assistente está trabalhando">
+      <ol className="work-steps">
+        {steps.map((st, i) => {
+          const current = i === steps.length - 1
+          return (
+            <li key={st.stage} className={current ? 'current' : 'done'}>
+              {current ? (
+                <span className="rune-spin" aria-hidden="true" />
+              ) : (
+                <Check size={15} aria-hidden="true" className="work-done" />
+              )}
+              <span>
+                {STAGE_TEXT[st.stage]}
+                {current && <span className="work-dots" aria-hidden="true" />}
+                {st.detail && st.stage === 'dados' && (
+                  <span className="muted small work-detail">{st.detail}</span>
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+      {w.text && (
+        <div className="work-text">
+          <Markdown text={w.text.replace(/```[\s\S]*$/, '')} />
+          <span className="caret" aria-hidden="true" />
+        </div>
+      )}
+      <span className="muted small work-time">{secs} s</span>
     </div>
   )
 }
