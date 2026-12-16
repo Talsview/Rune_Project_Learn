@@ -94,4 +94,25 @@ describe('dados de treino (wiki em português e inglês)', () => {
     // mesma semente, mesmo resultado
     expect(toJsonl(buildDataset(input, { testShare: 0.2 }).train)).toBe(toJsonl(r.train))
   })
+
+  it('v2: a resposta copia o fato que está na seção "Dados do app"', () => {
+    for (const e of of('receita', 'pt')) {
+      expect(e.conversations[0].content).toContain('## Dados do app')
+      expect(e.conversations[0].content).toContain(
+        '- Receita de Ponta de flecha de aço (Steel arrowheads): nível 20 em Metalurgia (Smithing); materiais: 1× Barra de aço (Steel bar); faz 15 por ação; 37,5 XP por ação'
+      )
+    }
+  })
+
+  it('v2: inglês só em inglês, sem itens repetidos, e "não tenho certeza" sem os fatos', () => {
+    for (const e of all.filter((x) => x.lang === 'en'))
+      expect(e.conversations[2].content).not.toMatch(/por vez|nível|por ação/)
+    for (const e of of('habilidade', 'pt')) {
+      const items = e.conversations[2].content.split('\n').filter((l) => l.startsWith('- '))
+      expect(new Set(items).size).toBe(items.length)
+    }
+    const inc = of('incerto', 'pt')[0]
+    expect(inc.conversations[0].content).not.toContain('Receita de Ponta de flecha de aço')
+    expect(inc.conversations[2].content).toContain('não vou chutar')
+  })
 })

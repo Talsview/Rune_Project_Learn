@@ -100,10 +100,22 @@ describe('motor de IA do app', () => {
       device: 'cpu',
       keepLoaded: true
     })
-    expect(calls.getLlama?.at(-1)).toEqual({ gpu: false })
+    expect(calls.getLlama?.at(-1)).toEqual({ gpu: false, build: 'never' })
     expect(calls.loadModel).toEqual([{ modelPath: file, gpuLayers: 0 }])
     expect(calls.modelDispose).toBeUndefined()
     expect(llama.deviceUsed()).toBe('processador')
+  })
+
+  it('aplica o treino do app (adaptador LoRA) no contexto', async () => {
+    const lora = join(dir, 'rpl-lora-gemma4-e2b.gguf')
+    writeFileSync(lora, 'x')
+    await llama.chat(file, [{ role: 'user', content: 'oi' }], {
+      numCtx: 4096,
+      device: 'auto',
+      keepLoaded: false,
+      adapter: lora
+    })
+    expect(calls.context).toEqual([{ contextSize: 4096, lora: { adapters: [{ filePath: lora }] } }])
   })
 
   it('arquivo inexistente vira mensagem clara', async () => {

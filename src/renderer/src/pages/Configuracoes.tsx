@@ -8,6 +8,7 @@ import {
   DatabaseBackup,
   BookOpen,
   Bot,
+  Scale,
   Cpu,
   Ban,
   Download,
@@ -17,6 +18,7 @@ import {
 import {
   REFRESH_OPTIONS,
   type AppInfo,
+  type UpdateInfo,
   type FontSize,
   type RefreshMinutes,
   type ThemeChoice
@@ -28,7 +30,13 @@ import { useSettings } from '@renderer/lib/settings'
 import { useToast } from '@renderer/components/Toast'
 import { PullBar, sizeText } from '@renderer/components/AssistantParts'
 import { useAssistant } from '@renderer/lib/assistant'
-import { DEFAULT_LOCAL_MODEL, LOCAL_MODELS, type AiDevice, type AiProvider } from '@shared/assistant'
+import {
+  DEFAULT_LOCAL_MODEL,
+  LOCAL_MODELS,
+  type AiDevice,
+  type AiProvider,
+  type EvalProgress
+} from '@shared/assistant'
 import type { CatalogStatus, ItemNameMode } from '@shared/types'
 
 export function Configuracoes() {
@@ -37,6 +45,18 @@ export function Configuracoes() {
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [guides, setGuides] = useState<GuideStatus | null>(null)
   const [catalog, setCatalog] = useState<CatalogStatus | null>(null)
+  const [upd, setUpd] = useState<UpdateInfo | null>(null)
+  const [checking, setChecking] = useState(false)
+  const checkUpdate = async () => {
+    setChecking(true)
+    try {
+      setUpd(await window.rpl.checkUpdate())
+    } catch (e) {
+      toast('Não consegui verificar: ' + (e as Error).message, { type: 'err', timeout: 9000 })
+    } finally {
+      setChecking(false)
+    }
+  }
 
   useEffect(() => {
     if (!window.rpl) return
@@ -283,14 +303,36 @@ export function Configuracoes() {
               {info && ` · Electron ${info.electron}`}
             </p>
           </div>
-          <Button
-            variant="ghost"
-            icon={ExternalLink}
-            onClick={() => window.rpl?.openLink('https://github.com/Talsview/Rune_Project_Learn')}
-          >
-            GitHub
-          </Button>
+          <div className="row-actions">
+            <Button icon={RefreshCw} variant="ghost" onClick={() => void checkUpdate()} disabled={checking}>
+              {checking ? 'Verificando…' : 'Verificar atualizações'}
+            </Button>
+            <Button
+              variant="ghost"
+              icon={ExternalLink}
+              onClick={() => window.rpl?.openLink('https://github.com/Talsview/Rune_Project_Learn')}
+            >
+              GitHub
+            </Button>
+          </div>
         </div>
+        {upd && (
+          <p className={upd.newer ? 'good-text small' : 'muted small'} role="status" style={{ margin: 0 }}>
+            {upd.newer ? (
+              <>
+                Versão {upd.latest} disponível.{' '}
+                <a
+                  href="#"
+                  onClick={(e) => (e.preventDefault(), upd.url && void window.rpl.openLink(upd.url))}
+                >
+                  Baixar o instalador
+                </a>
+              </>
+            ) : (
+              `Você está na versão mais nova (${upd.current}).`
+            )}
+          </p>
+        )}
       </Card>
     </div>
   )
@@ -434,6 +476,8 @@ function AssistantSettingsCard() {
               )}
             </div>
           </div>
+
+          <CompareModels />
 
           <div className="settings-row">
             <div>
@@ -637,5 +681,113 @@ function AssistantSettingsCard() {
         </Button>
       </div>
     </Card>
+  )
+}
+
+/** Passa as mesmas perguntas de prova pelos modelos do app baixados e mostra a nota de cada um. */
+function CompareModels() {
+  const [prog, setProg] = useState<EvalProgress | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  useEffect(() => window.rpl.assistant.onCompare(setProg), [])
+  const running = !!prog && !prog.finished
+  const results = prog?.results ?? []
+  const pct = (x: number) => Math.round(x * 100) + '%'
+  return (
+    <div className="settings-row compare-row">
+      <div style={{ flex: 1 }}>
+        <b>Comparar modelos</b>
+        <p className="muted small" style={{ margin: 0 }}>
+          Faz as mesmas 20 perguntas de prova (com os fatos da wiki, como no app) a cada modelo já baixado e
+          dá uma nota: quanto dos números e nomes certos apareceu e se ele admite quando não tem os dados.
+          Leva alguns minutos e usa a placa de vídeo.
+        </p>
+        {running && (
+          <div className="pull-progress" role="status">
+            <progress max={prog.total} value={prog.done} aria-label="Progresso da comparação" />
+            <span className="muted small num">
+              {prog.model} · pergunta {prog.done + 1} de {prog.total}
+            </span>
+          </div>
+        )}
+        {prog?.error && (
+          <p className="field-error" role="alert">
+            {prog.error}
+          </p>
+        )}
+        {results.length > 0 && (
+          <div className="table-wrap" style={{ marginTop: 8 }}>
+            <table className="data num">
+              <thead>
+                <tr>
+                  <th scope="col">Modelo</th>
+                  <th scope="col">Acertos</th>
+                  <th scope="col">Admite quando não sabe</th>
+                  <th scope="col">Tempo por resposta</th>
+                  <th scope="col">
+                    <span className="sr-only">Exemplos</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.map((r) => (
+                  <tr
+                    key={r.id}
+                    className={
+                      r === results.reduce((a, b) => (b.score > a.score ? b : a)) && results.length > 1
+                        ? 'row-best'
+                        : ''
+                    }
+                  >
+                    <td>{r.name}</td>
+                    <td>
+                      <b>{pct(r.score)}</b>
+                    </td>
+                    <td>{r.honesty === null ? '—' : pct(r.honesty)}</td>
+                    <td>{r.seconds.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() => setOpen(open === r.id ? null : r.id)}
+                      >
+                        {open === r.id ? 'Esconder exemplos' : 'Ver exemplos'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {results
+              .filter((r) => r.id === open)
+              .map((r) => (
+                <div key={r.id} className="compare-samples">
+                  {r.samples.map((x, i) => (
+                    <div key={i} className="compare-sample">
+                      <p className="small">
+                        <b>Pergunta:</b> {x.question} <span className="muted">· nota {pct(x.score)}</span>
+                      </p>
+                      <p className="small muted">
+                        <b>Esperado:</b> {x.expected}
+                      </p>
+                      <p className="small">
+                        <b>Modelo:</b> {x.answer}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ))}
+          </div>
+        )}
+      </div>
+      {running ? (
+        <Button variant="ghost" onClick={() => void window.rpl.assistant.cancelCompare()}>
+          Parar
+        </Button>
+      ) : (
+        <Button icon={Scale} onClick={() => void window.rpl.assistant.compare(20)}>
+          Comparar
+        </Button>
+      )}
+    </div>
   )
 }

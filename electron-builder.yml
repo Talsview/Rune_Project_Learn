@@ -6,6 +6,14 @@ directories:
 files:
   - out/**/*
   - package.json
+  # IA: o instalador leva o motor para processador e placa de vídeo (Vulkan, funciona em NVIDIA, AMD e Intel).
+  # As versões CUDA (~500 MB) ficam de fora para o instalador continuar leve.
+  - '!node_modules/@node-llama-cpp/*cuda*/**'
+  - '!node_modules/@node-llama-cpp/*arm*/**'
+  - '!node_modules/@node-llama-cpp/mac-*/**'
+  - '!node_modules/node-llama-cpp/llama/llama.cpp/**'
+# os binários do motor de IA já vêm prontos (N-API); nada para recompilar
+npmRebuild: false
 asarUnpack:
   - resources/**
   # motor de IA (llama.cpp): binários nativos precisam ficar fora do asar
@@ -21,6 +29,8 @@ win:
     - portable
 nsis:
   oneClick: false
+  perMachine: false
+  deleteAppDataOnUninstall: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true

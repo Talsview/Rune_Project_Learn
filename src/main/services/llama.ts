@@ -25,6 +25,11 @@ export function modelFile(spec: LocalModelSpec): string {
   return join(modelsDir(), spec.fileName)
 }
 
+/** Arquivo do treino do app (adaptador), quando o modelo tem um. */
+export function adapterFile(spec: LocalModelSpec): string | null {
+  return spec.adapter ? join(modelsDir(), spec.adapter.fileName) : null
+}
+
 export function fileSize(path: string): number | null {
   try {
     return existsSync(path) ? statSync(path).size : null
@@ -49,13 +54,14 @@ async function getEngine(device: AiDevice): Promise<Llama> {
   await engine?.llama.dispose().catch(() => {})
   const { getLlama } = await load()
   try {
-    const llama = await getLlama({ gpu: device === 'cpu' ? false : 'auto' })
+    // build 'never': usa só os binários prontos (o app instalado não tem compilador)
+    const llama = await getLlama({ gpu: device === 'cpu' ? false : 'auto', build: 'never' })
     engine = { device, llama }
     return llama
   } catch (e) {
     if (device !== 'cpu') {
       // placa de vídeo sem suporte: cai para o processador
-      const llama = await getLlama({ gpu: false })
+      const llama = await getLlama({ gpu: false, build: 'never' })
       engine = { device, llama }
       return llama
     }
@@ -111,7 +117,15 @@ export interface LlamaReply {
 export async function chat(
   path: string,
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[],
-  opts: { numCtx: number; device: AiDevice; keepLoaded: boolean; signal?: AbortSignal }
+  opts: {
+    numCtx: number
+    device: AiDevice
+    keepLoaded: boolean
+    signal?: AbortSignal
+    /** Treino do app (adaptador LoRA) aplicado por cima do modelo. */
+    adapter?: string | null
+    maxTokens?: number
+  }
 ): Promise<LlamaReply> {
   if (idle) clearTimeout(idle)
   const { LlamaChatSession, Gemma4ChatWrapper } = await load()
@@ -120,7 +134,12 @@ export async function chat(
   let context: Awaited<ReturnType<Model['createContext']>> | null = null
   try {
     try {
-      context = await model.createContext({ contextSize: opts.numCtx })
+      if (opts.adapter && !existsSync(opts.adapter))
+        throw new AiError('O arquivo do treino do app não foi encontrado. Baixe o modelo de novo.')
+      context = await model.createContext({
+        contextSize: opts.numCtx,
+        ...(opts.adapter ? { lora: { adapters: [{ filePath: opts.adapter }] } } : {})
+      })
     } catch (e) {
       throw new AiError(memoryMessage(e) ?? 'Não consegui preparar o modelo: ' + (e as Error).message)
     }
@@ -148,7 +167,7 @@ export async function chat(
     ])
     const genStart = Date.now()
     const text = await session.prompt(last.content, {
-      maxTokens: 1500,
+      maxTokens: opts.maxTokens ?? 1500,
       temperature: 0.3,
       budgets: { thoughtTokens: 0 },
       signal: opts.signal,
@@ -189,23 +208,44 @@ export async function download(
   mkdirSync(modelsDir(), { recursive: true })
   downloading = new AbortController()
   try {
-    const dl = await createModelDownloader({
-      modelUri: spec.uri,
-      dirPath: modelsDir(),
-      fileName: spec.fileName,
-      skipExisting: true,
-      deleteTempFileOnCancel: false, // permite continuar de onde parou
-      onProgress: ({ totalSize, downloadedSize, averageSpeed }) => {
-        const pct = totalSize > 0 ? Math.min(100, Math.floor((downloadedSize / totalSize) * 100)) : null
-        const mb = (n: number) => (n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 0 })
-        onProgress(
-          pct,
-          `${mb(downloadedSize)} de ${mb(totalSize)} MB${averageSpeed > 0 ? ` · ${mb(averageSpeed)} MB/s` : ''}`
-        )
+    const files = [
+      { uri: spec.uri, fileName: spec.fileName, label: 'modelo' },
+      ...(spec.adapter
+        ? [{ uri: spec.adapter.uri, fileName: spec.adapter.fileName, label: 'treino do app' }]
+        : [])
+    ]
+    let first = ''
+    for (const f of files) {
+      const dl = await createModelDownloader({
+        modelUri: f.uri,
+        dirPath: modelsDir(),
+        fileName: f.fileName,
+        skipExisting: true,
+        deleteTempFileOnCancel: false, // permite continuar de onde parou
+        onProgress: ({ totalSize, downloadedSize, averageSpeed }) => {
+          const pct = totalSize > 0 ? Math.min(100, Math.floor((downloadedSize / totalSize) * 100)) : null
+          const mb = (n: number) => (n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 0 })
+          onProgress(
+            pct,
+            `${files.length > 1 ? f.label + ': ' : ''}${mb(downloadedSize)} de ${mb(totalSize)} MB${averageSpeed > 0 ? ` · ${mb(averageSpeed)} MB/s` : ''}`
+          )
+        }
+      })
+      try {
+        const path = await dl.download({ signal: downloading.signal })
+        first ||= path
+      } catch (e) {
+        const m = String((e as Error).message)
+        if (f.label !== 'modelo' && /401|403|404|not found|unauthori/i.test(m))
+          throw new AiError(
+            'Não consegui baixar o treino do app: o repositório no Hugging Face está privado ou o arquivo ainda não foi enviado.'
+          )
+        throw e
       }
-    })
-    return await dl.download({ signal: downloading.signal })
+    }
+    return first
   } catch (e) {
+    if (e instanceof AiError) throw e
     if (downloading?.signal.aborted)
       throw new AiError('Download cancelado. Clique em baixar de novo para continuar de onde parou.')
     throw new AiError(

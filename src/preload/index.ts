@@ -3,7 +3,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcResult, RplApi, Settings } from '../shared/types'
 import type { RunFilter, RunInput } from '../shared/runs'
 import type { Farm } from '../shared/farms'
-import type { ChatRequest, PullProgress } from '../shared/assistant'
+import type { ChatRequest, EvalProgress, PullProgress } from '../shared/assistant'
+import type { UpdateInfo } from '../shared/types'
 
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
   const res = (await ipcRenderer.invoke(channel, ...args)) as IpcResult<T>
@@ -22,6 +23,14 @@ function listen(channel: string, cb: () => void): () => void {
 
 const api: RplApi = {
   info: () => call('app:info'),
+  checkUpdate: () => call('app:checkUpdate'),
+  onUpdate: (cb: (u: UpdateInfo) => void) => {
+    const handler = (_e: unknown, u: UpdateInfo): void => cb(u)
+    ipcRenderer.on('app:update', handler)
+    return () => {
+      ipcRenderer.removeListener('app:update', handler)
+    }
+  },
   getSettings: () => call('settings:get'),
   setSettings: (patch: Partial<Settings>) => call('settings:set', patch),
   openDataFolder: () => call('app:openDataFolder'),
@@ -88,6 +97,15 @@ const api: RplApi = {
     cancelPull: () => call('ai:cancelPull'),
     pickModelFile: () => call('ai:pickModelFile'),
     unload: () => call('ai:unload'),
+    compare: (count: number) => call('ai:compare', count),
+    cancelCompare: () => call('ai:cancelCompare'),
+    onCompare: (cb: (p: EvalProgress) => void) => {
+      const handler = (_e: unknown, p: EvalProgress): void => cb(p)
+      ipcRenderer.on('ai:compareProgress', handler)
+      return () => {
+        ipcRenderer.removeListener('ai:compareProgress', handler)
+      }
+    },
     onPull: (cb: (p: PullProgress) => void) => {
       const handler = (_e: unknown, p: PullProgress): void => cb(p)
       ipcRenderer.on('ai:pullProgress', handler)
