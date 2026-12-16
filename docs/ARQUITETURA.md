@@ -54,6 +54,12 @@ Registro das decisões técnicas do RuneProjectLearn. Toda mudança de decisão 
 | 48 | 2026-12-14 | Memória do modelo **liberada logo depois de cada resposta** (padrão) e opção **só processador** | A IA não pode disputar a placa de vídeo com o jogo |
 | 49 | 2026-12-14 | Treino do modelo próprio no **Google Colab** (T4 grátis) com dados gerados pelo app da wiki em português e inglês; o app usa o `.gguf` resultante | O E2B precisa de ~8 GB para treinar; a GTX 1650 tem 4 GB |
 | 46 | 2026-12-14 | Cada pergunta leva os **números do app** (preços dos itens citados e melhores métodos das habilidades citadas) | Modelo pequeno sabe pouco do jogo; com os dados ele explica em vez de inventar |
+| 50 | 2026-12-16 | Cada pergunta leva **fatos da wiki** em linhas fixas (receita: nível, materiais, quantidade, XP; guia; preço), gerados por `shared/facts.ts`, o mesmo formatador do treino | O primeiro treino aprendeu o formato mas inventou números; com os fatos na pergunta o modelo só precisa copiar e explicar |
+| 51 | 2026-12-16 | Dados de treino **v2**: todo exemplo tem os fatos no sistema, mais 0–2 fatos sem relação (ruído), e exemplos “incerto” sem o fato, que respondem “não tenho os dados” | Ensina a usar o dado certo e a não chutar quando ele falta |
+| 52 | 2026-12-16 | Modelo treinado entregue como **adaptador LoRA em .gguf** (Hugging Face `Talsview/rpl-gemma4-e2b`) aplicado sobre o modelo base no `createContext` | O Colab grátis não tem RAM para converter o modelo inteiro; o adaptador tem poucos MB e reaproveita o base já baixado |
+| 53 | 2026-12-16 | **Comparar modelos**: perguntas da prova (gerada do catálogo, nunca vistas no treino) respondidas por cada modelo baixado; nota = números e nomes esperados presentes; nos “incerto”, admitir que não sabe | Saber se um treino novo melhorou antes de trocar o padrão |
+| 54 | 2026-12-16 | Instalador (NSIS) e portátil **sem os binários CUDA** do llama.cpp; placa de vídeo pelo Vulkan; `build: 'never'` | CUDA soma ~500 MB; Vulkan roda em NVIDIA, AMD e Intel; o app instalado não tem compilador |
+| 55 | 2026-12-16 | Aviso de versão nova pelo **último Release do GitHub** (só aviso, sem instalar sozinho); silencioso sem internet ou com repositório privado | Atualização automática assinada fica para a v1.0 |
 | 37 | 2026-12-14 | **Liquidez = negociados por dia**: o volume de cada hora (`/1h?timestamp=`) fica em `vol_hourly` e `prices.vol_d` é a soma das últimas 24 h (projetada enquanto houver menos horas) | Uma hora só oscila demais; o jogador pensa em “quanto vende por dia” |
 
 ## Camadas

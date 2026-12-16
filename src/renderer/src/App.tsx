@@ -14,6 +14,7 @@ import { useRunActions } from './lib/runs'
 import { Configuracoes } from './pages/Configuracoes'
 import { Conta } from './pages/Conta'
 import { useSettings } from './lib/settings'
+import { useToast } from './components/Toast'
 
 const VIEWS: Record<PageId, () => React.JSX.Element> = {
   painel: Painel,
@@ -40,6 +41,21 @@ export default function App() {
   const go = useCallback((id: PageId) => {
     location.hash = id
   }, [])
+
+  // versão nova no GitHub: aviso discreto com link para o Release
+  const toast = useToast()
+  useEffect(
+    () =>
+      window.rpl?.onUpdate((u) =>
+        toast(`Versão ${u.latest} disponível (você está na ${u.current}).`, {
+          type: 'ok',
+          timeout: 20_000,
+          action: 'Baixar',
+          onAction: () => u.url && void window.rpl.openLink(u.url)
+        })
+      ),
+    [toast]
+  )
 
   // a navegação usa o hash, então voltar/avançar e atalhos ficam consistentes
   useEffect(() => {

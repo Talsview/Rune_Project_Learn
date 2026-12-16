@@ -31,6 +31,8 @@ export interface LocalModelSpec {
   /** Tamanho aproximado do download. */
   sizeGb: number
   note: string
+  /** Treino do app (adaptador LoRA) aplicado por cima do modelo. */
+  adapter?: { uri: string; fileName: string }
 }
 
 export const LOCAL_MODELS: LocalModelSpec[] = [
@@ -41,6 +43,18 @@ export const LOCAL_MODELS: LocalModelSpec[] = [
     fileName: 'gemma-4-E2B-it-Q4_K_M.gguf',
     sizeGb: 3.1,
     note: 'Modelo geral do Google, cabe numa placa de 4 GB. Usa os números do app para responder.'
+  },
+  {
+    id: 'rpl-treinado',
+    name: 'Gemma 4 E2B + treino do app',
+    uri: 'hf:unsloth/gemma-4-E2B-it-GGUF:Q4_K_M',
+    fileName: 'gemma-4-E2B-it-Q4_K_M.gguf',
+    sizeGb: 3.1,
+    note: 'O mesmo Gemma 4 E2B com o treino do app (wiki em português e inglês). Experimental: compare em “Comparar modelos”.',
+    adapter: {
+      uri: 'hf:Talsview/rpl-gemma4-e2b/rpl-lora-gemma4-e2b.gguf',
+      fileName: 'rpl-lora-gemma4-e2b.gguf'
+    }
   }
 ]
 export const DEFAULT_LOCAL_ID = LOCAL_MODELS[0].id
@@ -586,6 +600,51 @@ export interface AiStatus {
   device: string | null
   /** Só Ollama. */
   ollama: LocalStatus | null
+}
+
+/** Resultado da comparação de um modelo nas perguntas de prova. */
+export interface EvalResult {
+  id: string
+  name: string
+  /** 0 a 1: parte dos números e nomes esperados que apareceram nas respostas. */
+  score: number
+  /** Acertou o "não tenho certeza" quando os dados não estavam na pergunta (0 a 1, null se não houve). */
+  honesty: number | null
+  seconds: number
+  questions: number
+  samples: { question: string; expected: string; answer: string; score: number }[]
+}
+
+export interface EvalProgress {
+  model: string
+  done: number
+  total: number
+  finished: boolean
+  error: string | null
+  results: EvalResult[]
+}
+
+/**
+ * Nota de uma resposta: quantos dos números e nomes em negrito da resposta esperada aparecem nela.
+ * Perguntas sem os dados ("incerto") valem 1 se o modelo admitir que não sabe e 0 se chutar números.
+ */
+export function scoreAnswer(expected: string, answer: string, kind: string): number {
+  const a = answer.toLowerCase()
+  if (kind === 'incerto')
+    return /não tenho|nao tenho|não sei|não vou chutar|não tenho certeza|not sure|don't have|do not have|won't guess/.test(
+      a
+    )
+      ? 1
+      : 0
+  const nums = expected.match(/\d[\d.,]*/g)?.map((n) => n.replace(/[.,]$/, '')) ?? []
+  const bold = [...expected.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1].toLowerCase())
+  const keys = [...new Set([...nums, ...bold])]
+  if (!keys.length) return a.length > 0 ? 1 : 0
+  const plain = (x: string) => x.replace(/[.,]/g, '')
+  const hit = keys.filter(
+    (k) => a.includes(k.toLowerCase()) || (/\d/.test(k) && plain(a).includes(plain(k)))
+  ).length
+  return hit / keys.length
 }
 
 /** Progresso do download de um modelo. */

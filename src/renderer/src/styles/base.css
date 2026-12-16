@@ -2349,3 +2349,20 @@ table.data tr.row-easy td {
 .steps li.done {
   color: var(--text-2);
 }
+.compare-row {
+  align-items: flex-start;
+}
+.compare-samples {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.compare-sample {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  white-space: pre-wrap;
+}
+.compare-sample p {
+  margin: 4px 0;
+}

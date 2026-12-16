@@ -26,6 +26,7 @@ import {
   type ChatReply,
   type ChatRequest,
   type AiStatus,
+  type EvalProgress,
   type PlayerProfile,
   type PullProgress,
   type Recommendation
@@ -81,6 +82,10 @@ export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 /** API exposta para a interface em `window.rpl`. */
 export interface RplApi {
   info(): Promise<AppInfo>
+  /** Confere se há versão nova no GitHub. */
+  checkUpdate(): Promise<UpdateInfo>
+  /** Aviso automático de versão nova (uma vez por abertura). */
+  onUpdate(cb: (u: UpdateInfo) => void): () => void
   getSettings(): Promise<Settings>
   setSettings(patch: Partial<Settings>): Promise<Settings>
   openDataFolder(): Promise<void>
@@ -168,6 +173,10 @@ export interface RplApi {
     pickModelFile(): Promise<string | null>
     /** Libera a memória do modelo do app. */
     unload(): Promise<void>
+    /** Compara os modelos do app baixados nas perguntas de prova (progresso por onCompare). */
+    compare(count: number): Promise<boolean>
+    cancelCompare(): Promise<void>
+    onCompare(cb: (p: EvalProgress) => void): () => void
     onPull(cb: (p: PullProgress) => void): () => void
     chat(req: ChatRequest): Promise<ChatReply>
     cancel(id: string): Promise<void>
@@ -190,4 +199,15 @@ export interface RplApi {
     /** Salva uma cópia do banco onde o usuário escolher. Devolve o caminho ou null se cancelou. */
     backup(): Promise<string | null>
   }
+}
+
+/** Versão nova do app no GitHub. */
+export interface UpdateInfo {
+  current: string
+  latest: string | null
+  newer: boolean
+  url: string | null
+  notes: string
+  /** Link direto do instalador (.exe), se o Release tiver. */
+  installer: string | null
 }

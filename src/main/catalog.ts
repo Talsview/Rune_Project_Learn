@@ -17,6 +17,14 @@ import {
   type Recipe
 } from '../shared/recipes'
 import { sidePrices } from '../shared/market'
+import {
+  guideFact,
+  levelInQuestion,
+  priceFact,
+  recipeFact,
+  skillLevelFacts,
+  uniqueRecipes
+} from '../shared/facts'
 import * as guidesDb from './db/guides'
 import {
   evaluateGuide,
@@ -305,8 +313,6 @@ function withProcess(
 
 // ---------------- dados para o assistente ----------------
 
-const EFFORT_PT: Record<string, string> = { low: 'baixo', moderate: 'moderado', high: 'alto' }
-
 const fmtN = (n: number | null | undefined): string =>
   n === null || n === undefined || !Number.isFinite(n) ? '?' : Math.round(n).toLocaleString('pt-BR')
 
@@ -343,58 +349,66 @@ export function itemsInText(text: string, max = 6): { en: string; pt: string | n
 }
 
 /**
- * Números do app para a pergunta: preços de agora dos itens citados e, para cada habilidade citada,
- * os melhores métodos para o nível do jogador. É isso que deixa um modelo pequeno responder com dados reais.
+ * Números e fatos do app para a pergunta, no mesmo formato dos dados de treino (shared/facts):
+ * preços de agora, receitas e guias dos itens citados e, para cada habilidade citada, o que dá para
+ * fazer no nível e os melhores métodos com os preços de agora. O modelo copia, não inventa.
  */
 export function contextForQuestion(question: string): string {
+  const c = load()
   const lines: string[] = []
   const price = priceFn()
-  const label = (en: string, pt: string | null) => (pt ? `${pt} (${en})` : en)
-  const items = itemsInText(question)
-  if (items.length) {
-    lines.push(
-      'Preços de agora no Mercado Geral (compra = quanto custa comprar; venda = quanto recebe vendendo):'
-    )
-    for (const it of items) {
-      const p = price(it.en)
-      lines.push(
-        p
-          ? `- ${label(it.en, it.pt)}: compra ${fmtN(p.buy)} gp, venda ${fmtN(p.sell)} gp, negociados por dia ${fmtN(p.volD)}, limite de compra ${fmtN(p.limit)} a cada 4 h`
-          : `- ${label(it.en, it.pt)}: sem preço no Mercado agora`
-      )
-    }
+  const names = new Map(c.names.map(([en, pt]) => [en.toLowerCase(), pt]))
+  const nm = (en: string) => {
+    const pt = names.get(en.toLowerCase())
+    return pt && pt.toLowerCase() !== en.toLowerCase() ? `${pt} (${en})` : en
   }
+  const guides = guideRowsCached()
+    .map((g) => evaluateGuide(g, price, {}))
+    .filter((o): o is GuideOption => !!o)
+
+  for (const it of itemsInText(question, 4)) {
+    const p = price(it.en)
+    lines.push(
+      priceFact(nm(it.en), p ? { buy: p.buy, sell: p.sell, volD: p.volD, limit: p.limit } : null, 'pt')
+    )
+    const makes = uniqueRecipes(c.index.get(it.en.toLowerCase()) ?? []).filter(
+      (r) => r.output.toLowerCase() === it.en.toLowerCase()
+    )
+    for (const r of makes.slice(0, 2)) lines.push(recipeFact(r, nm, 'pt'))
+    const usedIn = uniqueRecipes(
+      c.recipes.filter((r) => r.materials.some((m) => m.name.toLowerCase() === it.en.toLowerCase()))
+    )
+    for (const r of usedIn.slice(0, 2)) lines.push(recipeFact(r, nm, 'pt'))
+    for (const g of guides
+      .filter((g) => g.outputs.some((o) => o.name.toLowerCase() === it.en.toLowerCase()))
+      .slice(0, 2))
+      lines.push(guideFact(g, nm, 'pt'))
+  }
+
   const q = normName(question)
   const skillsAsked = RS3_SKILLS.filter(
     (s) => q.includes(normName(s.pt)) || q.includes(normName(s.en))
   ).slice(0, 2)
-  const names = new Map(load().names.map(([en, pt]) => [en.toLowerCase(), pt]))
-  const nm = (en: string) => label(en, names.get(en.toLowerCase()) ?? null)
+  const profile = loadSettings().profile.levels
   for (const sk of skillsAsked) {
+    const level = levelInQuestion(question, sk) ?? profile[sk.id] ?? null
+    if (level) lines.push(...skillLevelFacts(sk.en, level, c.recipes, nm, 'pt'))
     let plan: SkillPlan
     try {
       plan = bySkill(sk.en, true)
     } catch {
       continue
     }
-    lines.push(
-      `Melhores métodos de ${sk.pt} para o nível ${plan.level ?? '(não informado)'} do jogador, com os preços de agora:`
-    )
-    for (const g of plan.guides.slice(0, 4))
+    for (const g of plan.guides.slice(0, 3)) lines.push(guideFact(g, nm, 'pt'))
+    for (const r of plan.recipes?.rows.slice(0, 3) ?? [])
       lines.push(
-        `- Guia da wiki "${g.activity}${g.version ? ' (' + g.version + ')' : ''}": ${fmtN(g.gpPerHour)} gp/h, esforço ${EFFORT_PT[g.effort ?? ''] ?? '?'}, produz ${g.outputs
-          .slice(0, 2)
-          .map((o) => `${nm(o.name)} ~${fmtN(o.perHour)}/h`)
-          .join(', ')}`
+        `- Lucro agora: comprar ${[r.start, ...(r.with ?? [])].map(nm).join(' + ')} e fazer ${r.steps
+          .slice(1)
+          .map(nm)
+          .join(' → ')}: ${fmtN(r.gpPerHour)} gp/h (${fmtN(r.profit)} por unidade, nível ${r.level})`
       )
-    for (const r of plan.recipes?.rows.slice(0, 4) ?? [])
-      lines.push(
-        `- Receita: comprar ${[r.start, ...(r.with ?? [])].map(nm).join(' + ')} e fazer ${r.steps.slice(1).map(nm).join(' → ')}: ${fmtN(r.gpPerHour)} gp/h (${fmtN(r.profit)} por unidade, ${fmtN(r.rate)} por hora, nível ${r.level})`
-      )
-    if (!plan.guides.length && !plan.recipes?.rows.length)
-      lines.push('- Nada desta habilidade dá lucro com os preços de agora para o nível do jogador.')
   }
-  return lines.join('\n')
+  return lines.slice(0, 45).join('\n')
 }
 
 /** Tudo que o gerador de dados de treino precisa: receitas, nomes, guias (com os preços de agora) e preços. */
