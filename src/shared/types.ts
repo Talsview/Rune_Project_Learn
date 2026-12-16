@@ -27,6 +27,7 @@ import {
   type ChatRequest,
   type AiStatus,
   type EvalProgress,
+  type ChatProgress,
   type PlayerProfile,
   type PullProgress,
   type Recommendation
@@ -84,6 +85,10 @@ export interface RplApi {
   info(): Promise<AppInfo>
   /** Confere se há versão nova no GitHub. */
   checkUpdate(): Promise<UpdateInfo>
+  /** Liga/desliga a tela cheia (sem argumento: alterna). Devolve o estado novo. */
+  toggleFullscreen(on?: boolean): Promise<boolean>
+  isFullscreen(): Promise<boolean>
+  onFullscreen(cb: (on: boolean) => void): () => void
   /** Aviso automático de versão nova (uma vez por abertura). */
   onUpdate(cb: (u: UpdateInfo) => void): () => void
   getSettings(): Promise<Settings>
@@ -178,6 +183,8 @@ export interface RplApi {
     cancelCompare(): Promise<void>
     onCompare(cb: (p: EvalProgress) => void): () => void
     onPull(cb: (p: PullProgress) => void): () => void
+    /** Etapas e texto parcial enquanto o assistente responde. */
+    onChatProgress(cb: (p: ChatProgress) => void): () => void
     chat(req: ChatRequest): Promise<ChatReply>
     cancel(id: string): Promise<void>
     recommend(opts: { query?: string; onlyEligible?: boolean }): Promise<Recommendation[]>
@@ -198,6 +205,8 @@ export interface RplApi {
   data: {
     /** Salva uma cópia do banco onde o usuário escolher. Devolve o caminho ou null se cancelou. */
     backup(): Promise<string | null>
+    /** Apaga os dados do app neste computador (e os modelos de IA, se pedir) e reinicia o app. */
+    wipe(opts: { models: boolean }): Promise<boolean>
   }
 }
 

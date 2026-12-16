@@ -1,4 +1,5 @@
 // Catálogo de itens (nomes em inglês e português), receitas da wiki e a descoberta de caminhos.
+import { friendlyError } from './friendly'
 import * as wiki from './services/wiki'
 import * as market from './db/market'
 import * as repo from './db/recipes'
@@ -120,7 +121,7 @@ export async function syncRecipes(): Promise<CatalogStatus> {
     repo.saveRecipes(list)
     market.setSync('recipes', true)
   } catch (e) {
-    market.setSync('recipes', false, (e as Error).message)
+    market.setSync('recipes', false, friendlyError(e))
   } finally {
     recipesRunning = false
     invalidate()
@@ -153,7 +154,7 @@ export async function syncNames(): Promise<CatalogStatus> {
     repo.saveNames(pairs)
     market.setSync('names', true)
   } catch (e) {
-    market.setSync('names', false, (e as Error).message)
+    market.setSync('names', false, friendlyError(e))
   } finally {
     namesRunning = false
     namesProgress = null

@@ -91,8 +91,8 @@ export function Mercado() {
 
       {state.status.error && (
         <div className="error-box" role="alert">
-          Não consegui atualizar os preços: {state.status.error} Mostrando os últimos preços guardados (
-          {timeAgo(state.status.updatedAt)}).
+          <b>Os preços não foram atualizados.</b> {state.status.error} Por enquanto, você vê os preços salvos
+          ({timeAgo(state.status.updatedAt)}); o app tenta de novo sozinho.
         </div>
       )}
 

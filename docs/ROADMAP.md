@@ -13,5 +13,6 @@
 | **v0.8** ✅ | Modelo próprio | Assistente com modelo local no lugar do OpenRouter; IA embutida no app, baixada na primeira vez; exportar dados de treino da wiki em português e inglês + caderno do Colab |
 | Próxima | Combate | Lugares de monstros por nível (onde ir com cada estilo), drops e lucro por hora, ligados ao Descobrir |
 | **v0.9** ✅ | IA treinada + distribuição | Fatos da wiki (receitas, nível, XP, guias) em cada pergunta; dados de treino v2 com os fatos; adaptador LoRA treinado no Colab, baixado do Hugging Face; **Comparar modelos** na prova; instalador e versão portátil sem CUDA; aviso de versão nova |
-| **v0.10** | Combate + backup | Lugares de monstros por nível, drops e lucro por hora; backup e importação dos dados; build no GitHub Actions |
+| **v0.10** ✅ | Identidade visual | Identidade “Runa Arcana” (marca, ícones e ilustrações próprios, tema escuro e claro); layout para qualquer resolução; mensagens em linguagem simples; páginas Privacidade e dados (LGPD) e Quem criou e por quê |
+| **v0.11** | Combate + backup | Lugares de monstros por nível, drops e lucro por hora; importação de backup; build no GitHub Actions |
 | **v1.0** | Lançamento | Atualização automática, revisão de IHC completa, licença definida, repositório público |

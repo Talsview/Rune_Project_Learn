@@ -4,6 +4,28 @@ Todas as mudanças relevantes do projeto. Formato baseado em [Keep a Changelog](
 
 ## [Não lançado]
 
+## [0.10.0] - 2026-12-16
+
+### Adicionado
+- **Nova identidade visual “Runa Arcana”**: noite azulada com runas verde-água. Logo, ícone do app, ícones do menu (torre, balança, picareta, pergaminho, orbe, elmo, engrenagem rúnica) e ilustrações desenhados para o RuneProjectLearn. Tema escuro e claro; o padrão segue o Windows.
+- **Boas-vindas no Painel**: o nome do personagem, o nível total e os atalhos **Nova atividade** e **Descobrir o que vale a pena**.
+- **Privacidade e dados (LGPD)**: o que o app guarda, para onde se conecta e o que vai junto, e os seus direitos: ver os dados, salvar uma cópia, corrigir e **Apagar meus dados** (com a opção de apagar também os modelos de IA).
+- **Quem criou e por quê**: a história do app, o que ele faz pelo jogador, créditos e o link para enviar sugestões.
+- **Tela cheia**: F11 ou o botão no topo (Esc também sai).
+- **Assistente mostra o que está fazendo**: etapas ao vivo (procurando os dados do jogo, carregando a IA, pensando, escrevendo, conferindo) com o tempo passando, e a resposta aparece enquanto é escrita.
+- **Assistente só fala de RuneScape**: pedidos fora do jogo, tarefas disfarçadas de “para o jogo” (códigos, textos, traduções, trabalhos), bots e macros e tentativas de mudar as regras recebem uma recusa educada sem nem chegar à IA; a resposta da IA também é conferida antes de aparecer. Os dados de treino ganharam exemplos dessas recusas.
+
+### Alterado
+- **Funciona em qualquer resolução**: a janela abre do tamanho da tela (notebooks com zoom incluídos) e aceita janelas pequenas; em janela estreita o menu vira uma coluna de ícones; em telas grandes o conteúdo usa mais espaço.
+- **Mensagens em linguagem simples**: erros do Windows, do banco de dados e da internet viram frases que dizem o que aconteceu e o que fazer. O assistente mostra só quanto tempo levou para responder.
+- Fontes Space Grotesk (títulos) e Inter (texto), embutidas no app.
+- **Novo farm** abre a escolha de como começar (Descobrir, em branco, modelos ou guia da wiki); o botão repetido **Montar do zero** saiu.
+
+### Corrigido
+- Ícone antigo na barra de tarefas do Windows: a janela usa o novo ícone em vários tamanhos e o modo de desenvolvimento tem um ID próprio.
+- Nomes de guias com código da wiki (“Stringing [[shortbow]]s”) agora aparecem limpos (“Stringing shortbows”), inclusive em farms já salvos.
+
+
 ## [0.9.0] - 2026-12-16
 
 ### Adicionado

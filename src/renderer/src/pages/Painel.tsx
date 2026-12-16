@@ -18,6 +18,7 @@ import { evaluateFarm } from '@shared/farms'
 import { Button, Card, EmptyState, Segmented } from '@renderer/components/ui'
 import { Bars, LineChart } from '@renderer/components/Charts'
 import { BossCard } from '@renderer/components/Boss'
+import { Hero } from '@renderer/components/Hero'
 import { ChangeBadge } from '@renderer/components/MarketParts'
 import { useRunActions, useRuns } from '@renderer/lib/runs'
 import { useFarms } from '@renderer/lib/farms'
@@ -59,6 +60,7 @@ export function Painel() {
   if (!loading && runs.length === 0)
     return (
       <div className="page">
+        <Hero />
         <div className="grid g-dash">
           <Card>
             <EmptyState
@@ -88,6 +90,7 @@ export function Painel() {
 
   return (
     <div className="page">
+      <Hero />
       <div className="dash-head">
         <Segmented<Period>
           label="Período"

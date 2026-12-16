@@ -1,9 +1,14 @@
 // Processo principal: cria a janela e responde aos pedidos da interface.
-import { app, BrowserWindow, ipcMain, shell, Menu, dialog } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, Menu, dialog, screen } from 'electron'
 import { join } from 'node:path'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { friendlyError } from './friendly'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { backup } from 'node:sqlite'
-import icon from '../../resources/icon.png?asset'
+import iconPng from '../../resources/icon.png?asset'
+import iconIco from '../../resources/icon.ico?asset'
+
+// Windows usa o .ico (vários tamanhos, nítido na barra de tarefas); os outros sistemas, o .png
+const icon = process.platform === 'win32' ? iconIco : iconPng
 import { loadSettings, saveSettings } from './settings'
 import { openDb, closeDb, getDb, dbPath } from './db'
 import { listRuns, createRun, updateRun, removeRun, restoreRun, runTitles, runsCsv } from './db/runs'
@@ -42,14 +47,16 @@ function openSafe(url: string): void {
 }
 
 function createWindow(): void {
+  // cabe em qualquer tela: até 1320×840, sem passar de 92% da área livre (notebook com zoom de 150% incluso)
+  const area = screen.getPrimaryDisplay().workAreaSize
   win = new BrowserWindow({
-    width: 1320,
-    height: 840,
-    minWidth: 980,
-    minHeight: 640,
+    width: Math.min(1320, Math.round(area.width * 0.92)),
+    height: Math.min(840, Math.round(area.height * 0.92)),
+    minWidth: Math.min(720, area.width),
+    minHeight: Math.min(520, area.height),
     show: false,
     title: 'RuneProjectLearn',
-    backgroundColor: '#16181c',
+    backgroundColor: '#0e1120',
     icon,
     autoHideMenuBar: true,
     webPreferences: {
@@ -62,6 +69,8 @@ function createWindow(): void {
   })
 
   win.once('ready-to-show', () => win?.show())
+  win.on('enter-full-screen', () => win?.webContents.send('app:fullscreen', true))
+  win.on('leave-full-screen', () => win?.webContents.send('app:fullscreen', false))
   win.webContents.setWindowOpenHandler(({ url }) => {
     openSafe(url)
     return { action: 'deny' }
@@ -88,7 +97,7 @@ function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R |
     try {
       return { ok: true, value: await fn(...(args as A)) }
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: friendlyError(err) }
     }
   })
 }
@@ -101,6 +110,12 @@ function registerIpc(): void {
     electron: process.versions.electron
   }))
   handle('settings:get', () => loadSettings())
+  handle('app:toggleFullscreen', (on: unknown) => {
+    if (!win) return false
+    win.setFullScreen(typeof on === 'boolean' ? on : !win.isFullScreen())
+    return win.isFullScreen()
+  })
+  handle('app:isFullscreen', () => win?.isFullScreen() ?? false)
   handle('app:checkUpdate', () => checkUpdate(app.getVersion()))
   handle('settings:set', (patch: unknown) => {
     const p = (patch ?? {}) as Record<string, unknown>
@@ -246,7 +261,9 @@ function registerIpc(): void {
     return true
   })
   handle('ai:cancelCompare', () => assistant.cancelCompare())
-  handle('ai:chat', (req: unknown) => assistant.chat((req ?? {}) as ChatRequest))
+  handle('ai:chat', (req: unknown) =>
+    assistant.chat((req ?? {}) as ChatRequest, (p) => win?.webContents.send('ai:chatProgress', p))
+  )
   handle('ai:cancel', (id: unknown) => assistant.cancel(String(id ?? '')))
   handle('ai:recommend', (opts: unknown) => {
     const o = (opts ?? {}) as { query?: unknown; onlyEligible?: unknown }
@@ -332,6 +349,26 @@ function registerIpc(): void {
     await backup(getDb(), r.filePath)
     return r.filePath
   })
+
+  // LGPD: apagar tudo que o app guardou neste computador e recomeçar do zero
+  handle('data:wipe', async (opts: unknown) => {
+    const withModels = !!(opts as { models?: unknown } | null)?.models
+    await assistant.unloadLocal().catch(() => {})
+    if (catalogTimer) clearInterval(catalogTimer)
+    closeDb()
+    const dir = app.getPath('userData')
+    const files = [
+      'runeprojectlearn.db',
+      'runeprojectlearn.db-wal',
+      'runeprojectlearn.db-shm',
+      'preferencias.json'
+    ]
+    for (const f of files) rmSync(join(dir, f), { force: true })
+    if (withModels) rmSync(join(dir, 'modelos'), { recursive: true, force: true })
+    app.relaunch()
+    setTimeout(() => app.exit(0), 300)
+    return true
+  })
 }
 
 let catalogTimer: NodeJS.Timeout | null = null
@@ -351,14 +388,21 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   void app.whenReady().then(() => {
-    app.setAppUserModelId('com.talsview.runeprojectlearn')
+    // ID próprio no modo de desenvolvimento: senão o Windows mostra na barra o ícone do app instalado
+    app.setAppUserModelId(
+      app.isPackaged ? 'com.talsview.runeprojectlearn' : 'com.talsview.runeprojectlearn.dev'
+    )
     Menu.setApplicationMenu(null)
     try {
       openDb()
     } catch (err) {
+      console.error('[dados] não abriu', err)
       dialog.showErrorBox(
-        'Não foi possível abrir os dados',
-        `${(err as Error).message}\n\nSeus dados estão em: ${dbPath()}\nFeche outras cópias do app e tente de novo.`
+        'Não consegui abrir os seus dados',
+        'O RuneProjectLearn não conseguiu abrir o arquivo onde guarda seus registros. Nada foi apagado.\n\n' +
+          'O que fazer: feche outras janelas do app (inclusive na bandeja do Windows) e abra de novo. ' +
+          'Se continuar, envie uma mensagem pela página do projeto no GitHub.\n\n' +
+          `Seus dados estão em: ${dbPath()}`
       )
       app.quit()
       return

@@ -1,6 +1,7 @@
 // Componentes base do design system. Um componente para cada coisa (IHC: consistência).
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { EmptyChest } from './Brand'
 import { X } from 'lucide-react'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -91,7 +92,12 @@ export function EmptyState({
 }) {
   return (
     <div className="empty">
-      <Icon size={36} aria-hidden="true" />
+      <span className="empty-pic">
+        <EmptyChest size={88} />
+        <span className="empty-badge">
+          <Icon size={18} aria-hidden="true" />
+        </span>
+      </span>
       <b>{title}</b>
       {children && <p>{children}</p>}
       {action}

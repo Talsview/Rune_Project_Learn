@@ -1,5 +1,7 @@
 // Assistente no processo principal: monta o contexto com os dados locais e conversa com o modelo
 // que roda no próprio PC (motor embutido do app ou Ollama). Nada da conversa sai do computador.
+import { checkReply, checkScope, REFUSALS } from '../shared/scope'
+import { friendlyError } from './friendly'
 import {
   DEFAULT_LOCAL_MODEL,
   LOCAL_MODELS,
@@ -15,6 +17,7 @@ import {
   wantsFarm,
   type ChatReply,
   type ChatRequest,
+  type ChatProgress,
   type FarmBrief,
   type GuideCandidate,
   type PullProgress,
@@ -131,7 +134,7 @@ export async function pullModel(model: string, notify: (p: PullProgress) => void
       )
       notify({ model: spec.name, status: 'pronto', percent: 100, done: true, error: null })
     } catch (e) {
-      notify({ model: spec.name, status: 'erro', percent: null, done: true, error: (e as Error).message })
+      notify({ model: spec.name, status: 'erro', percent: null, done: true, error: friendlyError(e) })
       throw e
     }
     return
@@ -147,7 +150,7 @@ export async function pullModel(model: string, notify: (p: PullProgress) => void
     )
     notify({ model: name, status: 'success', percent: 100, done: true, error: null })
   } catch (e) {
-    notify({ model: name, status: 'error', percent: null, done: true, error: (e as Error).message })
+    notify({ model: name, status: 'error', percent: null, done: true, error: friendlyError(e) })
     throw e
   } finally {
     pulling = null
@@ -220,7 +223,18 @@ function isoDay(offset = 0): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-export async function chat(req: ChatRequest): Promise<ChatReply> {
+/** Nomes citados nos fatos do app ("Receita de Barra de aço (Steel bar)") para mostrar o que foi consultado. */
+function consulted(appData: string): string[] {
+  const names = new Set<string>()
+  for (const m of appData.matchAll(/(?:Receita de|Preço de|Guia da wiki)\s+([^:;(\n]+)/g))
+    names.add(m[1].trim())
+  return [...names]
+}
+
+export async function chat(
+  req: ChatRequest,
+  notify: (p: ChatProgress) => void = () => {}
+): Promise<ChatReply> {
   const settings = loadSettings()
   if (settings.assistant.provider === 'none')
     throw new Error('O assistente com IA está desligado. Ligue em Configurações → Assistente.')
@@ -229,6 +243,33 @@ export async function chat(req: ChatRequest): Promise<ChatReply> {
   const history = trimHistory(req.messages ?? [], 8, 10_000)
   const question = [...history].reverse().find((m) => m.role === 'user')?.content ?? ''
   if (!question.trim()) throw new Error('Escreva uma pergunta.')
+  const id = String(req.id || Math.random())
+
+  // só RuneScape: o pedido fora do jogo nem chega ao modelo
+  const mentionsItem = (t: string): boolean => {
+    try {
+      return catalog.itemsInText(t, 1).length > 0
+    } catch {
+      return false
+    }
+  }
+  const users = history.filter((m) => m.role === 'user')
+  const prev = users.length > 1 ? users[users.length - 2].content : null
+  const scope = checkScope(question, {
+    mentionsItem,
+    previousOnTopic: prev ? checkScope(prev, { mentionsItem }).ok : false
+  })
+  if (!scope.ok) {
+    return {
+      content: REFUSALS[scope.reason],
+      model: 'Regras do app',
+      guides: [],
+      seconds: 0,
+      tokensPerSecond: null,
+      refused: true
+    }
+  }
+  notify({ id, stage: 'dados', detail: 'Procurando preços, receitas e guias do jogo' })
 
   // guias: primeiro os ligados à pergunta; se nada bater, os melhores para o perfil
   const all = guides()
@@ -252,6 +293,16 @@ export async function chat(req: ChatRequest): Promise<ChatReply> {
     ? summarizeRuns(listRuns({ from: isoDay(-30) }), 30, durationMinutes)
     : null
 
+  const appData = safe(() => contextForQuestion(question))
+  const found = consulted(appData)
+  notify({
+    id,
+    stage: 'dados',
+    detail: found.length
+      ? `Consultei ${found.length} ${found.length === 1 ? 'dado' : 'dados'} do jogo: ${found.slice(0, 3).join(', ')}${found.length > 3 ? '…' : ''}`
+      : `Consultei ${picked.length} guias de dinheiro da wiki`
+  })
+
   const system = buildSystemPrompt({
     today: isoDay(),
     profile: settings.profile,
@@ -259,7 +310,7 @@ export async function chat(req: ChatRequest): Promise<ChatReply> {
     farms: farms.map((f) => farmBrief(f, lookup)),
     attached,
     runs,
-    appData: safe(() => contextForQuestion(question)),
+    appData,
     farmHelp: wantsFarm(question, !!attached)
   })
 
@@ -269,13 +320,21 @@ export async function chat(req: ChatRequest): Promise<ChatReply> {
   const chars = system.length + history.reduce((n, m) => n + m.content.length, 0)
   const numCtx = Math.min(8192, Math.max(4096, Math.ceil((chars / 3 + 1500) / 1024) * 1024))
   const ctrl = new AbortController()
-  const id = String(req.id || Math.random())
   inflight.set(id, ctrl)
+  // texto parcial: no máximo ~12 atualizações por segundo para a tela
+  let lastSent = 0
+  const onText = (soFar: string) => {
+    const now = Date.now()
+    if (now - lastSent < 80) return
+    lastSent = now
+    notify({ id, stage: 'escrevendo', text: soFar })
+  }
   try {
     const msgs = [{ role: 'system' as const, content: system }, ...history]
     let r: { content: string; model: string; seconds: number | null; tokensPerSecond: number | null }
     if (a.provider === 'ollama') {
-      r = await ollama.chat(a.model || DEFAULT_LOCAL_MODEL, msgs, { numCtx, signal: ctrl.signal })
+      notify({ id, stage: 'lendo' })
+      r = await ollama.chat(a.model || DEFAULT_LOCAL_MODEL, msgs, { numCtx, signal: ctrl.signal, onText })
     } else {
       const f = localFile(a)
       if (!llama.fileSize(f.path))
@@ -285,10 +344,24 @@ export async function chat(req: ChatRequest): Promise<ChatReply> {
         device: a.device,
         keepLoaded: a.keepLoaded,
         signal: ctrl.signal,
-        adapter: f.adapter
+        adapter: f.adapter,
+        onStage: (stage) => notify({ id, stage }),
+        onText
       })
       r = { ...out, model: f.name }
     }
+    // confere a resposta: código ou assunto fora do jogo viram a recusa
+    notify({ id, stage: 'conferindo' })
+    const bad = checkReply(r.content)
+    if (bad)
+      return {
+        content: REFUSALS[bad],
+        model: r.model,
+        guides: [],
+        seconds: r.seconds,
+        tokensPerSecond: null,
+        refused: true
+      }
     return {
       content: r.content,
       model: r.model,
@@ -372,7 +445,7 @@ export async function compareModels(count: number, notify: (p: EvalProgress) => 
     notify({ model: '', done: pickN.length, total: pickN.length, finished: true, error: null, results })
     return results
   } catch (e) {
-    notify({ model: '', done: 0, total: pickN.length, finished: true, error: (e as Error).message, results })
+    notify({ model: '', done: 0, total: pickN.length, finished: true, error: friendlyError(e), results })
     throw e
   } finally {
     evaluating = null

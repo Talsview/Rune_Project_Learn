@@ -29,7 +29,8 @@ function explain(status: number, detail: string, model: string): string {
   if (status === 404 || (d.includes('model') && d.includes('not found'))) return missingModel(model)
   if (d.includes('out of memory') || d.includes('cuda') || d.includes('memory'))
     return 'Faltou memória na placa de vídeo para este modelo. Feche jogos e programas pesados, ou escolha um modelo menor em Configurações → Assistente.'
-  return `O Ollama respondeu com erro ${status}${detail ? `: ${detail.slice(0, 200)}` : '.'}`
+  console.error('[ollama]', status, detail)
+  return 'O Ollama não conseguiu responder agora. Confira se ele está aberto e tente de novo.'
 }
 
 async function request(
@@ -104,8 +105,14 @@ interface ChatResponse {
 export async function chat(
   model: string,
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[],
-  opts: { numCtx: number; signal?: AbortSignal }
+  opts: {
+    numCtx: number
+    signal?: AbortSignal
+    /** Recebe o texto da resposta enquanto ela é escrita (liga o modo de streaming). */
+    onText?: (soFar: string) => void
+  }
 ): Promise<{ content: string; model: string; seconds: number | null; tokensPerSecond: number | null }> {
+  const stream = !!opts.onText
   const send = (noThink: boolean) =>
     request('/api/chat', {
       method: 'POST',
@@ -115,7 +122,7 @@ export async function chat(
       body: {
         model,
         messages,
-        stream: false,
+        stream,
         ...(noThink ? { think: false } : {}),
         options: { num_ctx: opts.numCtx, temperature: 0.3 }
       }
@@ -128,7 +135,8 @@ export async function chat(
     else throw new AiError(explain(res.status, detail, model))
   }
   if (!res.ok) throw new AiError(explain(res.status, await errorText(res), model))
-  const r = (await res.json()) as ChatResponse
+  const r =
+    stream && res.body ? await readStream(res.body, opts.onText!) : ((await res.json()) as ChatResponse)
   if (typeof r.error === 'string') throw new AiError(explain(500, r.error, model))
   const content = typeof r.message?.content === 'string' ? r.message.content.trim() : ''
   if (!content) throw new AiError('O modelo devolveu uma resposta vazia. Tente de novo.')
@@ -140,6 +148,42 @@ export async function chat(
     seconds: ns(r.total_duration),
     tokensPerSecond: evalS && r.eval_count ? r.eval_count / evalS : null
   }
+}
+
+/** Junta as linhas JSON do streaming do /api/chat numa resposta só, avisando o texto parcial. */
+async function readStream(
+  body: ReadableStream<Uint8Array>,
+  onText: (soFar: string) => void
+): Promise<ChatResponse> {
+  const reader = body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  let text = ''
+  let last: ChatResponse = {}
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += dec.decode(value, { stream: true })
+    let nl: number
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      if (!line) continue
+      let j: ChatResponse & { done?: boolean }
+      try {
+        j = JSON.parse(line)
+      } catch {
+        continue
+      }
+      if (typeof j.error === 'string') return j
+      if (typeof j.message?.content === 'string' && j.message.content) {
+        text += j.message.content
+        onText(text)
+      }
+      last = j
+    }
+  }
+  return { ...last, message: { content: text } }
 }
 
 /** Baixa um modelo, avisando o progresso. Lê as linhas JSON que o Ollama manda enquanto baixa. */

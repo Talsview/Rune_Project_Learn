@@ -31,7 +31,7 @@ export async function checkUpdate(current: string): Promise<UpdateInfo> {
   try {
     rel = await getJson(RELEASES_API, 15_000)
   } catch (e) {
-    if (e instanceof NetError && /404/.test(e.message))
+    if (e instanceof NetError && e.status === 404)
       throw new NetError(
         'Não encontrei Releases públicos do projeto no GitHub (o repositório está privado ou ainda não tem Release).'
       )

@@ -50,7 +50,9 @@ export function parseHiscores(csv: string): HiscoreResult {
     .split(/\r?\n/)
     .map((l) => l.split(',').map((x) => Number(x)))
   if (lines.length < HISCORE_ORDER.length + 1 || lines.some((l) => l.some((x) => !Number.isFinite(x))))
-    throw new NetError('Os Recordes responderam num formato inesperado.')
+    throw new NetError(
+      'Os Recordes do RuneScape responderam algo que o app não entendeu. Tente de novo mais tarde.'
+    )
   const levels: Record<string, number> = {}
   HISCORE_ORDER.forEach((id, i) => {
     const lv = lines[i + 1][1]
@@ -64,7 +66,7 @@ export async function fetchHiscores(name: string): Promise<HiscoreResult> {
   try {
     return parseHiscores(await getText(URL + encodeURIComponent(name.trim()), 20_000))
   } catch (e) {
-    if (e instanceof NetError && /erro 404/.test(e.message))
+    if (e instanceof NetError && e.status === 404)
       throw new NetError(
         `“${name}” não aparece nos Recordes do RuneScape 3. Confira o nome (como aparece no jogo). Contas muito novas ou sem posição nos Recordes não aparecem.`
       )

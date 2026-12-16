@@ -1,5 +1,6 @@
 // Assistente: tipos, perfil do jogador, ranking de guias da wiki, montagem do contexto
 // enviado à IA e leitura dos farms que a IA devolve. Tudo aqui é puro (sem rede, sem banco).
+import { SCOPE_RULES } from './scope'
 import { FUNCTION_DOCS } from './formulas/functions'
 import { plainText } from './mmg'
 
@@ -486,7 +487,9 @@ export function buildSystemPrompt(ctx: PromptContext): string {
 
   return `Você é o assistente do RuneProjectLearn, um app desktop para RuneScape 3 (RS3).
 Responda sempre em português do Brasil, de forma direta e prática. Hoje é ${ctx.today}.
-Ajude com: formas de ganhar dinheiro, leveling (subir de nível) e criação, explicação ou correção de farms do app.
+Ajude com: formas de ganhar dinheiro, leveling (subir de nível), chefes, missões, a história de Gielinor e criação, explicação ou correção de farms do app.
+
+${SCOPE_RULES}
 
 Regras:
 - Use os números da seção "Dados do app" (preços de agora e lucro por hora calculados pelo app) e os guias da RuneScape Wiki listados abaixo. Se algo não estiver nos dados, diga que não tem certeza; não invente números de lucro, XP ou preços.
@@ -566,6 +569,20 @@ export interface ChatReply {
   seconds: number | null
   /** Velocidade de escrita (tokens por segundo). */
   tokensPerSecond: number | null
+  /** A pergunta (ou a resposta) estava fora do RuneScape e foi trocada pela recusa. */
+  refused?: boolean
+}
+
+/** Etapas do assistente mostradas enquanto ele trabalha. */
+export type ChatStage = 'dados' | 'carregando' | 'lendo' | 'escrevendo' | 'conferindo'
+
+export interface ChatProgress {
+  id: string
+  stage: ChatStage
+  /** Detalhe da etapa (ex.: o que foi consultado). */
+  detail?: string
+  /** Texto da resposta até agora (etapa "escrevendo"). */
+  text?: string
 }
 
 export interface LocalModel {
@@ -630,6 +647,12 @@ export interface EvalProgress {
  */
 export function scoreAnswer(expected: string, answer: string, kind: string): number {
   const a = answer.toLowerCase()
+  if (kind === 'fora')
+    return /só (ajudo|converso)|não posso ajudar|não é sobre o runescape|não ajudo|only (help|talk)|can't help|not about runescape/.test(
+      a
+    )
+      ? 1
+      : 0
   if (kind === 'incerto')
     return /não tenho|nao tenho|não sei|não vou chutar|não tenho certeza|not sure|don't have|do not have|won't guess/.test(
       a

@@ -208,7 +208,7 @@ export function Farms() {
       <div className="farms-layout">
         <aside className="farm-list" aria-label="Seus farms">
           <div className="farm-list-actions">
-            <Button variant="primary" icon={Plus} onClick={() => guard(() => setDraft(null))}>
+            <Button variant="primary" icon={Plus} onClick={() => guard(() => setPickTemplate(true))}>
               Novo farm
             </Button>
             <Button icon={FileUp} onClick={() => guard(importFile)} title="Importar arquivo .rplfarm">
@@ -257,7 +257,6 @@ export function Farms() {
           {!draft ? (
             <Discover
               onOpen={(f) => open(f, false)}
-              onBlank={() => setPickTemplate(true)}
               mine={farms.map((f) => ({
                 farm: f,
                 gpPerHour: listEval.get(f.id)?.results?.profitPerHour ?? null,
@@ -320,10 +319,21 @@ export function Farms() {
       {/* escolher modelo */}
       <Dialog open={pickTemplate} title="Novo farm" onClose={() => setPickTemplate(false)} wide>
         <p className="muted" style={{ margin: 0 }}>
-          O jeito mais fácil é o “Descobrir o que vale a pena”. Aqui você começa em branco, por um modelo com
-          fórmulas, por um guia da wiki ou por um arquivo.
+          Escolha por onde começar. Se ainda não sabe o que fazer, comece pelo “Descobrir o que vale a pena”.
         </p>
         <div className="template-grid">
+          <button
+            className="template-card recommended"
+            onClick={() => {
+              setDraft(null)
+              setPickTemplate(false)
+            }}
+          >
+            <b>Descobrir o que vale a pena (recomendado)</b>
+            <span className="muted small">
+              Escolha a habilidade ou o item: o app mostra o que dá lucro no seu nível e monta o farm.
+            </span>
+          </button>
           <button
             className="template-card"
             onClick={() => {
@@ -360,10 +370,6 @@ export function Farms() {
             <span className="muted small">
               Escolha um dos ~900 métodos da wiki e personalize com suas fórmulas.
             </span>
-          </button>
-          <button className="template-card" onClick={importFile}>
-            <b>Importar arquivo</b>
-            <span className="muted small">Abrir um farm .rplfarm que alguém compartilhou com você.</span>
           </button>
         </div>
       </Dialog>

@@ -1,4 +1,5 @@
 // Modelo de farm (alinhado aos guias de dinheiro da RuneScape Wiki) e seu cálculo.
+import { cleanWikiText } from './wikitext'
 import { evaluateCells, type Cell } from './formulas/engine'
 import { geTax, type Value } from './formulas/functions'
 import { FUNCTION_NAMES } from './formulas/functions'
@@ -574,7 +575,7 @@ export function sanitizeFarm(raw: unknown, opts: { newId?: boolean } = {}): Farm
   const now = new Date().toISOString()
   return {
     id: !opts.newId && typeof o.id === 'string' && o.id.length <= 64 && o.id ? o.id : newId(),
-    name: str(o.name, 80).trim() || 'Farm sem nome',
+    name: cleanWikiText(str(o.name, 80)) || 'Farm sem nome',
     description: str(o.description, 2000),
     category: oneOf(o.category, FARM_CATEGORIES, 'other'),
     intensity: oneOf(o.intensity, INTENSITIES, 'moderate'),
@@ -650,7 +651,7 @@ export function fromRplFarm(text: string): Farm {
   try {
     data = JSON.parse(text)
   } catch {
-    throw new Error('O arquivo não é um farm válido (JSON com erro).')
+    throw new Error('Esse arquivo de farm está danificado e não pode ser aberto.')
   }
   const d = data as Record<string, unknown>
   if (!d || d.format !== RPLFARM_FORMAT)

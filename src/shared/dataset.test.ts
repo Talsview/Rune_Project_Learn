@@ -115,4 +115,16 @@ describe('dados de treino (wiki em português e inglês)', () => {
     expect(inc.conversations[0].content).not.toContain('Receita de Ponta de flecha de aço')
     expect(inc.conversations[2].content).toContain('não vou chutar')
   })
+
+  it('ensina a recusar o que não é do RuneScape', () => {
+    const { train, test } = buildDataset(input, { perKind: 400, testShare: 0 })
+    const fora = [...train, ...test].filter((e) => e.kind === 'fora')
+    expect(fora.length).toBeGreaterThan(20)
+    for (const e of fora) {
+      const answer = e.conversations[2].content
+      expect(answer).toMatch(/RuneScape 3|Jagex/)
+      expect(e.conversations[1].content).not.toMatch(/\{item\}/)
+    }
+    expect(fora.some((e) => /Python|bot|Ignore/i.test(e.conversations[1].content))).toBe(true)
+  })
 })

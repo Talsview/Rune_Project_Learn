@@ -299,7 +299,8 @@ export function Configuracoes() {
           <div>
             <b>RuneProjectLearn {info ? 'v' + info.version : ''}</b>
             <p className="muted small" style={{ margin: 0 }}>
-              Preços e informações da RuneScape Wiki. Projeto não afiliado à Jagex.
+              Preços e informações da RuneScape Wiki. Projeto não afiliado à Jagex.{' '}
+              <a href="#sobre">Quem criou e por quê</a> · <a href="#privacidade">Privacidade e dados</a>.
               {info && ` · Electron ${info.electron}`}
             </p>
           </div>
